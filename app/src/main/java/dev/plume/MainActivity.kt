@@ -1109,7 +1109,7 @@ class MainActivity : Activity() {
 
         leftHomeAt = SystemClock.elapsedRealtime()
 
-        stopVideoWallpaper(keepActivePath = false)
+        stopVideoWallpaper(keepActivePath = false, restoreImage = false)
 
         unlockedUntil = 0L // leaving the home screen locks it again (onPause would also fire for permission dialogs)
 
@@ -3953,7 +3953,7 @@ class MainActivity : Activity() {
             (activeVideoPath != null && candidateFiles.any { it.absolutePath == activeVideoPath })
 
         if (wasActive) {
-            stopVideoWallpaper(keepActivePath = false)
+            stopVideoWallpaper()
             fullscreenAerialChoice = null
         }
 
@@ -4351,7 +4351,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun stopVideoWallpaper(keepActivePath: Boolean = false) {
+    private fun stopVideoWallpaper(keepActivePath: Boolean = false, restoreImage: Boolean = !keepActivePath) {
         videoRetryRunnable?.let { ui.removeCallbacks(it) }
         videoRetryRunnable = null
         if (!keepActivePath) activeVideoPath = null
@@ -4363,7 +4363,7 @@ class MainActivity : Activity() {
             videoMediaPlayer?.release()
         } catch (_: Exception) {}
         videoMediaPlayer = null
-        if (!keepActivePath) {
+        if (restoreImage) {
             findViewById<ImageView>(R.id.wallpaper)?.apply {
                 animate()?.cancel()
                 alpha = 1f
@@ -9119,11 +9119,6 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         prefs.edit().putInt("n_" + a.pkg, prefs.getInt("n_" + a.pkg, 0) + 1).putLong("t_" + a.pkg, System.currentTimeMillis()).apply()
 
         if (prefs.getString("sort", "manual") == "usage") appsDirty = true
-
-        if (!a.pkg.startsWith(HDMI)) {
-            // Release 4K HEVC hardware decoder before media apps (e.g. Netflix) initialize their own video/DRM surface.
-            stopVideoWallpaper(keepActivePath = false)
-        }
 
         try {
 
