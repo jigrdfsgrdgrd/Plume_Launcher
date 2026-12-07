@@ -342,4 +342,12 @@
     <string name="wx_humidity">Luftfeuchte</string>
     <string name="wx_wind">Wind</string>
     <string name="wx_range_fmt">Min %1$d°  ·  Max %2$d°</string>
+    <string name="wp_shuffle">Videos mischen (Shuffle)</string>
+    <string name="wp_shuffle_random">Zufällig (Shuffle)</string>
+    <string name="wp_shuffle_order">Der Reihe nach</string>
+    <string name="wp_shuffle_off">Aus (aktuelles Video)</string>
+    <string name="wp_interval">Wechsel-Intervall</string>
+    <string name="wp_interval_video">Nach Videoende</string>
+    <string name="wp_interval_mins">Alle %1$d Min.</string>
+    <string name="wp_delete_failed">Datei konnte nicht gelöscht werden</string>
 </resources>

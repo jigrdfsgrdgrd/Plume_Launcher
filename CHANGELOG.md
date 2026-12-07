@@ -36,6 +36,8 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 
 ## 1.6
 
+- **Smooth volume for HDMI-ARC receivers.** Restored **Smooth volume** under **Plume settings → Remote & Home button** so holding Volume Up/Down repeats smoothly over HDMI-ARC.
+- **Clean app launches & true Aerial shuffle.** Releases the 4K video decoder before launching media apps (fixing double intro animations in Netflix), shuffles fairly across all downloaded 4K Aerials, and reliably deletes videos across all folders without auto-redownloading.
 - **First-run setup.** Plume asks for your profile name, dock apps & HDMI inputs, and Control Center shortcut on first launch in translucent glass cards — without re-prompting on app updates.
 - **Full German & English UI.** Translated all settings, Control Center tiles, HDMI pickers, and weather dialogs with no mixed-language menus.
 - **Custom HDMI icons & glass Sources drawer.** Long-press any HDMI tile or open Sources / **Plume settings → Apps row** to customize icons and names in a translucent glass drawer with 1:1 badges.

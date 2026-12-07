@@ -346,4 +346,12 @@
     <string name="wx_humidity">Humidity</string>
     <string name="wx_wind">Wind</string>
     <string name="wx_range_fmt">Low %1$d°  ·  High %2$d°</string>
+    <string name="wp_shuffle">Shuffle videos</string>
+    <string name="wp_shuffle_random">Random (Shuffle)</string>
+    <string name="wp_shuffle_order">In order</string>
+    <string name="wp_shuffle_off">Off (Loop current)</string>
+    <string name="wp_interval">Auto-switch interval</string>
+    <string name="wp_interval_video">When video ends</string>
+    <string name="wp_interval_mins">Every %1$d min</string>
+    <string name="wp_delete_failed">Could not delete file</string>
 </resources>
