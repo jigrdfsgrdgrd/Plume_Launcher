@@ -737,15 +737,7 @@
                 android:clipToPadding="false"
                 android:columnCount="2" />
 
-            <!-- Full-width To-Do & Notes Pill -->
-            <FrameLayout
-                android:id="@+id/ccTodoSlot"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:clipChildren="false"
-                android:clipToPadding="false" />
-
-            <!-- Bottom Row of Rounded Square Action Buttons -->
+            <!-- Bottom Row of Rounded Square Action Buttons (Inputs, Apps, To-Do, Settings) -->
             <LinearLayout
                 android:id="@+id/ccBottomRow"
                 android:layout_width="wrap_content"

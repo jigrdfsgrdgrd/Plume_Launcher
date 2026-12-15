@@ -6189,6 +6189,13 @@ class MainActivity : Activity() {
 
         }
 
+        rows[R.string.notes_sync_settings] = page(
+            getString(R.string.notes_sync_settings),
+            if (NotesSync.isConfigured(prefs)) "${getString(R.string.cc_connected)}  ›" else "QR  ›"
+        ) {
+            openNotesSyncSettings()
+        }
+
         val on = { b: Boolean -> getString(if (b) R.string.on else R.string.off) }
 
         // The fades are for any photo; the timer only for folders, which change photo.
@@ -6250,6 +6257,7 @@ class MainActivity : Activity() {
                 listOfNotNull(
                     R.string.profile_name,
                     R.string.cc_quick_tile.takeIf { sources.isNotEmpty() },
+                    R.string.notes_sync_settings,
                     R.string.rerun_setup
                 )
             )
@@ -10187,15 +10195,11 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         }
     }
 
-    private var lastCcBottomCol = 0
-
     private fun renderControlCenterTiles(focusedTag: String? = null) {
         val grid = findViewById<GridLayout>(R.id.ccGrid) ?: return
-        val todoSlot = findViewById<FrameLayout>(R.id.ccTodoSlot)
         val bottomRow = findViewById<LinearLayout>(R.id.ccBottomRow)
         val currentFocusTag = focusedTag ?: (currentFocus?.tag as? String)
         grid.removeAllViews()
-        todoSlot?.removeAllViews()
         bottomRow?.removeAllViews()
 
         val wifiSub = getWifiStatusSubtitle()
@@ -10270,28 +10274,13 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         )
 
         for ((idx, item) in cards.withIndex()) {
-            val v = controlCenterCard(item, idx, grid, todoSlot, bottomRow)
+            val v = controlCenterCard(item, idx, grid, bottomRow)
             v.tag = item.title
             grid.addView(v)
         }
 
-        if (todoSlot != null) {
-            val todoTile = CcTile(
-                getString(R.string.cc_todo),
-                todoTileSubtitle(),
-                R.drawable.ic_todo,
-                accentTint = null
-            ) {
-                closeControlCenter {
-                    openNotesDrawer()
-                }
-            }
-            val wideCard = controlCenterWideCard(todoTile, grid, bottomRow)
-            wideCard.tag = "btn_todo"
-            todoSlot.addView(wideCard)
-        }
-
         if (bottomRow != null) {
+            val openTodoCount = NotesSync.loadCached(prefs).todos.count { !it.done }
             val primaryBottomAction = if (sources.isNotEmpty()) {
                 Triple("btn_sources", R.drawable.ic_sources) {
                     closeControlCenter {
@@ -10312,24 +10301,26 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                         openAllApps()
                     }
                 },
+                Triple("btn_todo", R.drawable.ic_todo) {
+                    closeControlCenter {
+                        openNotesDrawer()
+                    }
+                },
                 Triple("btn_settings", R.drawable.ic_settings) {
                     closeControlCenter(openSettingsNext = true)
                 }
             )
             for ((bIdx, actionItem) in bottomActions.withIndex()) {
-                val btn = controlCenterSquareButton(actionItem.second, bIdx, grid, todoSlot, bottomRow, actionItem.third)
+                val badge = if (actionItem.first == "btn_todo" && openTodoCount > 0) {
+                    if (openTodoCount > 9) "9+" else openTodoCount.toString()
+                } else null
+                val btn = controlCenterSquareButton(actionItem.second, bIdx, grid, bottomRow, badge, actionItem.third)
                 btn.tag = actionItem.first
                 bottomRow.addView(btn)
             }
         }
 
         if (currentFocusTag != null) {
-            if (currentFocusTag == "btn_todo") {
-                todoSlot?.getChildAt(0)?.let { child ->
-                    child.post { child.requestFocus() }
-                    return
-                }
-            }
             for (i in 0 until grid.childCount) {
                 val child = grid.getChildAt(i)
                 if (child.tag == currentFocusTag) {
@@ -10353,7 +10344,6 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         tile: CcTile,
         idx: Int,
         grid: GridLayout,
-        todoSlot: FrameLayout?,
         bottomRow: LinearLayout?
     ): View {
         val pillRadius = dp(31).toFloat()
@@ -10458,9 +10448,6 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
                     if (row < 2) {
                         grid.getChildAt(idx + 2)?.requestFocus()
-                    } else if (todoSlot != null && todoSlot.childCount > 0) {
-                        lastCcBottomCol = col
-                        todoSlot.getChildAt(0)?.requestFocus()
                     } else if (bottomRow != null && bottomRow.childCount > 0) {
                         val targetBtn = if (col == 0) 0 else 2
                         bottomRow.getChildAt(targetBtn.coerceAtMost(bottomRow.childCount - 1))?.requestFocus()
@@ -10480,121 +10467,12 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         return card
     }
 
-    private fun controlCenterWideCard(
-        tile: CcTile,
-        grid: GridLayout,
-        bottomRow: LinearLayout?
-    ): View {
-        val pillRadius = dp(29).toFloat()
-        val normalBg = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x88383C46.toInt(), 0x96181A20.toInt())
-        ).apply {
-            cornerRadius = pillRadius
-            setStroke(dp(1), 0x45FFFFFF)
-        }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            isFocusable = true
-            isClickable = true
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = normalBg
-            setOnClickListener { tile.action() }
-        }
-
-        val iconView = ImageView(this).apply {
-            setImageResource(tile.iconRes)
-            setColorFilter(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) }
-        }
-
-        val textCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-
-        val titleView = TextView(this).apply {
-            text = tile.title
-            textSize = 13.5f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-        }
-
-        val subView = TextView(this).apply {
-            text = tile.subtitle
-            textSize = 11.5f
-            setTextColor(0xB8FFFFFF.toInt())
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(1)
-            }
-        }
-
-        textCol.addView(titleView)
-        textCol.addView(subView)
-        card.addView(iconView)
-        card.addView(textCol)
-
-        card.setOnFocusChangeListener { _, focused ->
-            if (focused) {
-                card.background = GradientDrawable().apply {
-                    cornerRadius = pillRadius
-                    setColor(Color.WHITE)
-                }
-                card.elevation = dp(16).toFloat()
-                card.animate().scaleX(1.03f).scaleY(1.03f).setDuration(160).setInterpolator(DECELERATE).start()
-                iconView.setColorFilter(0xFF111214.toInt())
-                titleView.setTextColor(0xFF111214.toInt())
-                subView.setTextColor(0xFF555555.toInt())
-            } else {
-                card.background = normalBg
-                card.elevation = 0f
-                card.animate().scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(DECELERATE).start()
-                iconView.setColorFilter(Color.WHITE)
-                titleView.setTextColor(Color.WHITE)
-                subView.setTextColor(0xB8FFFFFF.toInt())
-            }
-        }
-
-        card.setOnKeyListener { _, keyCode, event ->
-            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
-            when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP -> {
-                    val targetIdx = if (lastCcBottomCol == 1) 5 else 4
-                    grid.getChildAt(targetIdx.coerceAtMost(grid.childCount - 1))?.requestFocus()
-                    true
-                }
-                KeyEvent.KEYCODE_DPAD_DOWN -> {
-                    if (bottomRow != null && bottomRow.childCount > 0) {
-                        val targetBtn = if (lastCcBottomCol == 1) 2 else 0
-                        bottomRow.getChildAt(targetBtn.coerceAtMost(bottomRow.childCount - 1))?.requestFocus()
-                    }
-                    true
-                }
-                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
-                else -> false
-            }
-        }
-
-        card.layoutParams = FrameLayout.LayoutParams(dp(356), dp(58)).apply {
-            setMargins(dp(6), dp(6), dp(6), dp(6))
-        }
-        return card
-    }
-
     private fun controlCenterSquareButton(
         iconRes: Int,
         bIdx: Int,
         grid: GridLayout,
-        todoSlot: FrameLayout?,
         bottomRow: LinearLayout,
+        badgeText: String? = null,
         onClick: () -> Unit
     ): View {
         val btnRadius = dp(18).toFloat()
@@ -10609,7 +10487,37 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         val iconView = ImageView(this).apply {
             setImageResource(iconRes)
             setColorFilter(Color.WHITE)
-            layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
+            layoutParams = FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER)
+        }
+
+        val normalBadgeBg = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(0x38FFFFFF)
+        }
+        val focusedBadgeBg = GradientDrawable().apply {
+            cornerRadius = dp(8).toFloat()
+            setColor(0x1F000000)
+        }
+
+        val badgeView = badgeText?.let { count ->
+            TextView(this).apply {
+                text = count
+                textSize = 9.5f
+                typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                minWidth = dp(16)
+                setPadding(dp(4), dp(1), dp(4), dp(1))
+                background = normalBadgeBg
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(16),
+                    Gravity.TOP or Gravity.END
+                ).apply {
+                    topMargin = dp(6)
+                    marginEnd = dp(6)
+                }
+            }
         }
 
         val btn = FrameLayout(this).apply {
@@ -10617,6 +10525,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
             isClickable = true
             background = normalBg
             addView(iconView)
+            if (badgeView != null) addView(badgeView)
             setOnClickListener { onClick() }
             setOnFocusChangeListener { _, focused ->
                 if (focused) {
@@ -10627,11 +10536,15 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                     elevation = dp(16).toFloat()
                     animate().scaleX(1.06f).scaleY(1.06f).setDuration(160).setInterpolator(DECELERATE).start()
                     iconView.setColorFilter(0xFF111214.toInt())
+                    badgeView?.setTextColor(0xFF111214.toInt())
+                    badgeView?.background = focusedBadgeBg
                 } else {
                     background = normalBg
                     elevation = 0f
                     animate().scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(DECELERATE).start()
                     iconView.setColorFilter(Color.WHITE)
+                    badgeView?.setTextColor(Color.WHITE)
+                    badgeView?.background = normalBadgeBg
                 }
             }
             setOnKeyListener { _, keyCode, event ->
@@ -10646,20 +10559,15 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
-                        if (todoSlot != null && todoSlot.childCount > 0) {
-                            lastCcBottomCol = if (bIdx >= 2) 1 else 0
-                            todoSlot.getChildAt(0)?.requestFocus()
-                        } else {
-                            val targetIdx = if (bIdx <= 1) 4 else 5
-                            grid.getChildAt(targetIdx.coerceAtMost(grid.childCount - 1))?.requestFocus()
-                        }
+                        val targetIdx = if (bIdx <= 1) 4 else 5
+                        grid.getChildAt(targetIdx.coerceAtMost(grid.childCount - 1))?.requestFocus()
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> true
                     else -> false
                 }
             }
-            layoutParams = LinearLayout.LayoutParams(dp(110), dp(58)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(80), dp(56)).apply {
                 setMargins(dp(6), dp(6), dp(6), dp(6))
             }
         }
@@ -10670,23 +10578,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
     private var notesPairServer: NotesPairServer? = null
     private var notesSyncInFlight = false
-
-    private fun todoTileSubtitle(): String {
-        val st = NotesSync.loadCached(prefs)
-        val open = st.todos.filter { !it.done }
-        if (!NotesSync.isConfigured(prefs) && st.todos.isEmpty() && st.notes.isEmpty()) {
-            return getString(R.string.todo_setup_sub)
-        }
-        return when {
-            open.isNotEmpty() -> {
-                val head = getString(R.string.todo_open_fmt, open.size)
-                val firstText = open.first().text.take(26)
-                "$head · $firstText"
-            }
-            st.notes.isNotEmpty() -> "${getString(R.string.todo_all_done)} · ${getString(R.string.todo_notes_count_fmt, st.notes.size)}"
-            else -> getString(R.string.todo_all_done)
-        }
-    }
+    private var activeNotesPage: String? = null
 
     private fun refreshNotesAsync(silent: Boolean = false, reopenFocusIdx: Int? = null) {
         if (!NotesSync.isConfigured(prefs) || notesSyncInFlight) return
@@ -10700,7 +10592,11 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                         renderControlCenterTiles()
                     }
                     if (reopenFocusIdx != null && settingsScrim.visibility == View.VISIBLE) {
-                        openNotesDrawer(focusIdx = reopenFocusIdx, triggerSync = false)
+                        when (activeNotesPage) {
+                            "tasks" -> openNotesDrawer(focusIdx = reopenFocusIdx, triggerSync = false)
+                            "notes" -> openNotesOnlyPage(focusIdx = reopenFocusIdx)
+                            "sync" -> openNotesSyncSettings(focusIdx = reopenFocusIdx)
+                        }
                     }
                     if (!silent) toast(getString(R.string.notes_sync_ok))
                 } else if (!silent) {
@@ -10710,9 +10606,13 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         }
     }
 
-    private fun commitNotesMutation(next: NotesState, focusIdx: Int) {
+    private fun commitNotesMutation(next: NotesState, focusIdx: Int, returnTo: String = "tasks") {
         NotesSync.saveCached(prefs, next)
-        openNotesDrawer(focusIdx = focusIdx, triggerSync = false)
+        when (returnTo) {
+            "notes" -> openNotesOnlyPage(focusIdx = focusIdx)
+            "sync" -> openNotesSyncSettings(focusIdx = focusIdx)
+            else -> openNotesDrawer(focusIdx = focusIdx, triggerSync = false)
+        }
         if (NotesSync.isConfigured(prefs)) {
             io.execute {
                 val ok = NotesSync.push(prefs, next)
@@ -10725,71 +10625,113 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
     private fun openNotesDrawer(focusIdx: Int = 0, triggerSync: Boolean = true) {
         if (settingsScrim.visibility != View.VISIBLE) showPanel()
+        activeNotesPage = "tasks"
         if (triggerSync && NotesSync.isConfigured(prefs)) {
             refreshNotesAsync(silent = true, reopenFocusIdx = focusIdx)
         }
 
         val st = NotesSync.loadCached(prefs)
+        val activeTodos = st.todos.filter { !it.done }.sortedByDescending { it.createdAt }
         val rows = ArrayList<Triple<String, String, () -> Unit>>()
         val styles = ArrayList<RowStyle?>()
 
-        val sortedTodos = st.todos.sortedWith(compareBy<TodoItem> { it.done }.thenByDescending { it.createdAt })
-        val openCount = sortedTodos.count { !it.done }
-        val doneCount = sortedTodos.size - openCount
+        activeTodos.forEachIndexed { idx, item ->
+            rows += page("○  ${item.text}", "") {
+                val updated = st.copy(
+                    updatedAt = System.currentTimeMillis(),
+                    todos = st.todos.map { if (it.id == item.id) it.copy(done = true) else it }
+                )
+                toast(getString(R.string.todo_marked_done))
+                commitNotesMutation(updated, idx.coerceAtMost((activeTodos.size - 1).coerceAtLeast(0)), returnTo = "tasks")
+            }
+            styles += RowStyle(area = AREA_ALL)
+        }
 
         rows += page(getString(R.string.todo_add), "+") {
             openAddTodoDialog()
         }
-        styles += RowStyle(
-            icon = R.drawable.ic_add,
-            sub = if (openCount > 0) getString(R.string.todo_open_fmt, openCount) else getString(R.string.todo_all_done),
-            area = AREA_ALL
-        )
+        styles += RowStyle(icon = R.drawable.ic_add, area = AREA_ALL)
 
-        sortedTodos.forEach { item ->
-            val myIdx = rows.size
-            val prefix = if (item.done) "✓  " else "○  "
-            rows += page("$prefix${item.text}", if (item.done) "✓" else "") {
-                val updated = st.copy(
-                    updatedAt = System.currentTimeMillis(),
-                    todos = st.todos.map { if (it.id == item.id) it.copy(done = !it.done) else it }
-                )
-                commitNotesMutation(updated, myIdx)
+        if (st.notes.isNotEmpty()) {
+            rows += page(getString(R.string.notes_section_title), "${st.notes.size}  ›") {
+                openNotesOnlyPage()
             }
-            styles += RowStyle(
-                sub = getString(if (item.done) R.string.todo_tap_reopen else R.string.todo_tap_done),
-                area = AREA_ALL
-            )
+            styles += RowStyle(area = AREA_ALL)
         }
 
-        if (doneCount > 0) {
-            rows += page(getString(R.string.todo_clear_done, doneCount), "") {
-                val updated = st.copy(
-                    updatedAt = System.currentTimeMillis(),
-                    todos = st.todos.filter { !it.done }
-                )
-                commitNotesMutation(updated, 0)
+        if (!NotesSync.isConfigured(prefs)) {
+            rows += page(getString(R.string.notes_pair_row), "QR  ›") {
+                openNotesPairQr(returnToSyncSettings = false)
             }
-            styles += RowStyle(icon = R.drawable.ic_todo, area = AREA_ALL)
+            styles += RowStyle(icon = R.drawable.ic_tune, area = AREA_ALL)
         }
 
+        val topHint = if (activeTodos.isEmpty()) {
+            label(getString(R.string.todo_all_done), 13.5f).apply {
+                secondary(0.55f)
+                setPadding(dp(14), dp(2), dp(14), dp(10))
+            }
+        } else null
+
+        showPage(
+            getString(R.string.cc_todo),
+            rows,
+            focus = focusIdx.coerceIn(0, (rows.size - 1).coerceAtLeast(0)),
+            top = topHint,
+            styles = styles,
+            crumb = null
+        ) {
+            activeNotesPage = null
+            closeLauncherSettings()
+        }
+        pageExit = {
+            if (activeNotesPage == "tasks") activeNotesPage = null
+        }
+    }
+
+    private fun openNotesOnlyPage(focusIdx: Int = 0) {
+        if (settingsScrim.visibility != View.VISIBLE) showPanel()
+        activeNotesPage = "notes"
+        val st = NotesSync.loadCached(prefs)
         val sortedNotes = st.notes.sortedByDescending { it.updatedAt }
+        val rows = ArrayList<Triple<String, String, () -> Unit>>()
+        val styles = ArrayList<RowStyle?>()
+
         sortedNotes.forEach { note ->
             val myIdx = rows.size
-            val snippet = note.body.replace('\n', ' ').trim().take(48)
+            val snippet = note.body.replace('\n', ' ').trim().take(44)
             rows += page(note.title, "›") {
                 showNoteViewer(note, myIdx)
             }
-            styles += RowStyle(
-                sub = snippet.ifEmpty { getString(R.string.cc_todo) },
-                area = AREA_ALL
-            )
+            styles += RowStyle(sub = snippet.ifEmpty { null }, area = AREA_ALL)
         }
 
         rows += page(getString(R.string.notes_add), "+") {
             openAddNoteDialog()
         }
         styles += RowStyle(icon = R.drawable.ic_add, area = AREA_ALL)
+
+        showPage(
+            getString(R.string.notes_section_title),
+            rows,
+            focus = focusIdx.coerceIn(0, (rows.size - 1).coerceAtLeast(0)),
+            styles = styles,
+            crumb = getString(R.string.cc_todo)
+        ) {
+            openNotesDrawer(0, triggerSync = false)
+        }
+        pageExit = {
+            if (activeNotesPage == "notes") activeNotesPage = null
+        }
+    }
+
+    private fun openNotesSyncSettings(focusIdx: Int = 0) {
+        if (settingsScrim.visibility != View.VISIBLE) showPanel()
+        activeNotesPage = "sync"
+        val st = NotesSync.loadCached(prefs)
+        val doneCount = st.todos.count { it.done }
+        val rows = ArrayList<Triple<String, String, () -> Unit>>()
+        val styles = ArrayList<RowStyle?>()
 
         if (NotesSync.isConfigured(prefs)) {
             val myIdx = rows.size
@@ -10803,8 +10745,8 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
             )
         }
 
-        rows += page(getString(R.string.notes_pair_row), "QR ›") {
-            openNotesPairQr()
+        rows += page(getString(R.string.notes_pair_row), "QR  ›") {
+            openNotesPairQr(returnToSyncSettings = true)
         }
         styles += RowStyle(
             icon = R.drawable.ic_tune,
@@ -10812,14 +10754,29 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
             area = AREA_ALL
         )
 
+        if (doneCount > 0) {
+            rows += page(getString(R.string.todo_clear_done, doneCount), "") {
+                val updated = st.copy(
+                    updatedAt = System.currentTimeMillis(),
+                    todos = st.todos.filter { !it.done }
+                )
+                commitNotesMutation(updated, 0, returnTo = "sync")
+            }
+            styles += RowStyle(icon = R.drawable.ic_todo, area = AREA_ALL)
+        }
+
         showPage(
-            getString(R.string.cc_todo),
+            getString(R.string.notes_sync_settings),
             rows,
             focus = focusIdx.coerceIn(0, (rows.size - 1).coerceAtLeast(0)),
             styles = styles,
-            crumb = getString(R.string.plume_settings)
+            crumb = getString(R.string.section_profile)
         ) {
-            closeLauncherSettings()
+            activeNotesPage = null
+            renderSettings(R.string.notes_sync_settings)
+        }
+        pageExit = {
+            if (activeNotesPage == "sync") activeNotesPage = null
         }
     }
 
@@ -10833,7 +10790,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                 val st = NotesSync.loadCached(prefs)
                 val now = System.currentTimeMillis()
                 val item = TodoItem("t_${now}_${(1000..9999).random()}", text, false, now)
-                commitNotesMutation(st.copy(updatedAt = now, todos = listOf(item) + st.todos), 1)
+                commitNotesMutation(st.copy(updatedAt = now, todos = listOf(item) + st.todos), 0, returnTo = "tasks")
             }
         }
         field = textField("", getString(R.string.todo_add_hint), InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_DONE) {
@@ -10862,7 +10819,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                 val st = NotesSync.loadCached(prefs)
                 val now = System.currentTimeMillis()
                 val note = NoteItem("n_${now}_${(1000..9999).random()}", title.ifEmpty { "Notiz" }, body, now)
-                commitNotesMutation(st.copy(updatedAt = now, notes = listOf(note) + st.notes), 0)
+                commitNotesMutation(st.copy(updatedAt = now, notes = listOf(note) + st.notes), 0, returnTo = "notes")
             }
         }
         titleField = textField("", getString(R.string.notes_title_hint), InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_NEXT) {}
@@ -10906,13 +10863,14 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                 val st = NotesSync.loadCached(prefs)
                 commitNotesMutation(
                     st.copy(updatedAt = System.currentTimeMillis(), notes = st.notes.filter { it.id != note.id }),
-                    (returnFocusIdx - 1).coerceAtLeast(0)
+                    (returnFocusIdx - 1).coerceAtLeast(0),
+                    returnTo = "notes"
                 )
             }
         )
     }
 
-    private fun openNotesPairQr() {
+    private fun openNotesPairQr(returnToSyncSettings: Boolean = false) {
         val ip = lanAddress() ?: return toast(getString(R.string.connect_network), long = true)
         notesPairServer?.stop()
         val status = label(getString(R.string.notes_pair_waiting), 14f).apply { gravity = Gravity.CENTER; maxLines = 2 }
@@ -10948,13 +10906,16 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
             })
             addView(status.apply { setPadding(0, dp(12), 0, 0) })
         }
+        val goBack: () -> Unit = {
+            if (returnToSyncSettings) openNotesSyncSettings(0) else openNotesDrawer(0, triggerSync = true)
+        }
         showPage(
             getString(R.string.notes_pair_title),
-            listOf(page(getString(R.string.done)) { openNotesDrawer(0, triggerSync = true) }),
+            listOf(page(getString(R.string.done)) { goBack() }),
             top = box,
-            crumb = getString(R.string.cc_todo)
+            crumb = getString(if (returnToSyncSettings) R.string.notes_sync_settings else R.string.cc_todo)
         ) {
-            openNotesDrawer(0, triggerSync = true)
+            goBack()
         }
         pageExit = {
             server.stop()
