@@ -350,4 +350,27 @@
     <string name="wp_interval_video">Nach Videoende</string>
     <string name="wp_interval_mins">Alle %1$d Min.</string>
     <string name="wp_delete_failed">Datei konnte nicht gelöscht werden</string>
+    <string name="cc_todo">To-Do &amp; Notizen</string>
+    <string name="todo_setup_sub">Tippen zum Verbinden mit Handy / Laptop</string>
+    <string name="todo_all_done">Alles erledigt</string>
+    <string name="todo_open_fmt">%1$d offen</string>
+    <string name="todo_notes_count_fmt">%1$d Notizen</string>
+    <string name="todo_add">Neue Aufgabe…</string>
+    <string name="todo_add_hint">Neue Aufgabe eingeben</string>
+    <string name="todo_clear_done">Erledigte entfernen (%1$d)</string>
+    <string name="todo_tap_done">OK zum Abhaken</string>
+    <string name="todo_tap_reopen">Erledigt · OK zum Zurücksetzen</string>
+    <string name="notes_add">Neue Notiz…</string>
+    <string name="notes_title_hint">Titel der Notiz</string>
+    <string name="notes_body_hint">Inhalt der Notiz…</string>
+    <string name="notes_sync_now">Jetzt synchronisieren</string>
+    <string name="notes_sync_ok">Synchronisiert</string>
+    <string name="notes_sync_failed">Sync fehlgeschlagen. Verbindung oder Token prüfen.</string>
+    <string name="notes_pair_row">Handy / Laptop verbinden (QR)</string>
+    <string name="notes_pair_sub">QR-Code scannen für GitHub-Sync</string>
+    <string name="notes_pair_title">Plume Notes verbinden</string>
+    <string name="notes_pair_hint">Mit dem Handy scannen oder Adresse am Laptop im selben WLAN öffnen.</string>
+    <string name="notes_pair_waiting">Warte auf Verbindung…</string>
+    <string name="notes_pair_connected">Verbunden mit %1$s</string>
+    <string name="notes_empty">Noch keine Aufgaben oder Notizen</string>
 </resources>

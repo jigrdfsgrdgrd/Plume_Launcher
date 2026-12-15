@@ -36,6 +36,8 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 
 ## 1.6
 
+- **Native To-Do & Notes in Control Center.** Sync tasks and notes across phone, tablet, laptop, and TV via the bundled Plume Notes web app (`GitHub Pages` + private GitHub repo or Gist), paired effortlessly via QR code.
+- **No Google TV peek-through.** Hides the stopped `SurfaceView` and reveals 4K Aerial video only on `MEDIA_INFO_VIDEO_RENDERING_START`, preventing the underlying launcher from flashing through when returning home.
 - **Smooth volume for HDMI-ARC receivers.** Restored **Smooth volume** under **Plume settings → Remote & Home button** so holding Volume Up/Down repeats smoothly over HDMI-ARC.
 - **Clean app launches & true Aerial shuffle.** Releases the 4K video decoder before launching media apps (fixing double intro animations in Netflix), shuffles fairly across all downloaded 4K Aerials, and reliably deletes videos across all folders without auto-redownloading.
 - **First-run setup.** Plume asks for your profile name, dock apps & HDMI inputs, and Control Center shortcut on first launch in translucent glass cards — without re-prompting on app updates.

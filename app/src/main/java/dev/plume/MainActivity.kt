@@ -1110,6 +1110,7 @@ class MainActivity : Activity() {
         leftHomeAt = SystemClock.elapsedRealtime()
 
         stopVideoWallpaper(keepActivePath = false, restoreImage = false)
+        videoWallpaperView?.visibility = View.INVISIBLE
 
         unlockedUntil = 0L // leaving the home screen locks it again (onPause would also fire for permission dialogs)
 
@@ -1144,6 +1145,8 @@ class MainActivity : Activity() {
         getSystemService(TvInputManager::class.java)?.unregisterCallback(inputCallback)
 
         upload?.stop()
+
+        notesPairServer?.stop()
 
         io.shutdownNow()
 
@@ -1659,6 +1662,14 @@ class MainActivity : Activity() {
             if (customLabel.isNotEmpty()) ed.putString("cc_quick_label", customLabel)
             changed = true
         }
+        val seedNotesTarget = intent.getStringExtra("seed_notes_target")?.trim()
+        val seedNotesToken = intent.getStringExtra("seed_notes_token")?.trim()
+        if (!seedNotesTarget.isNullOrEmpty() && !seedNotesToken.isNullOrEmpty()) {
+            ed.putString(NotesSync.PREF_TARGET, seedNotesTarget)
+            ed.putString(NotesSync.PREF_TOKEN, seedNotesToken)
+            changed = true
+            ui.post { refreshNotesAsync(silent = true) }
+        }
         if (changed) {
             ed.apply()
             setupDialog?.dismiss()
@@ -1954,6 +1965,10 @@ class MainActivity : Activity() {
                 "mediathek" -> {
                     if (findViewById<View>(R.id.controlCenterScrim)?.visibility == View.VISIBLE) closeControlCenter()
                     openAerialLibrary()
+                }
+                "todo" -> {
+                    if (findViewById<View>(R.id.controlCenterScrim)?.visibility == View.VISIBLE) closeControlCenter()
+                    openNotesDrawer()
                 }
             }
             return
@@ -4307,6 +4322,20 @@ class MainActivity : Activity() {
                 isLooping = false
                 setVolume(0f, 0f)
                 videoSurface?.let { setSurface(it) }
+                var firstFrameRevealed = false
+                val revealVideo = {
+                    if (!firstFrameRevealed && activeVideoPath == path) {
+                        firstFrameRevealed = true
+                        videoWallpaperView?.visibility = View.VISIBLE
+                        findViewById<ImageView>(R.id.wallpaper)?.animate()?.alpha(0f)?.setDuration(420)?.start()
+                    }
+                }
+                setOnInfoListener { _, what, _ ->
+                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                        revealVideo()
+                    }
+                    false
+                }
                 setOnPreparedListener { mp ->
                     if (activeVideoPath == path) {
                         try {
@@ -4317,8 +4346,7 @@ class MainActivity : Activity() {
                             }
                             mp.start()
                             isVideoPlaying = true
-                            videoWallpaperView?.visibility = View.VISIBLE
-                            findViewById<ImageView>(R.id.wallpaper)?.animate()?.alpha(0f)?.setDuration(550)?.start()
+                            ui.postDelayed({ revealVideo() }, 320L)
                         } catch (_: Exception) {}
                     } else {
                         try { mp.release() } catch (_: Exception) {}
@@ -10047,6 +10075,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         appScroll.animate()?.translationY(dp(44).toFloat())?.alpha(0.12f)?.setDuration(220)?.start()
 
         renderControlCenterTiles()
+        refreshNotesAsync(silent = true)
 
         scrim.alpha = 0f
         panel.translationX = dp(380).toFloat()
@@ -10158,11 +10187,15 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         }
     }
 
+    private var lastCcBottomCol = 0
+
     private fun renderControlCenterTiles(focusedTag: String? = null) {
         val grid = findViewById<GridLayout>(R.id.ccGrid) ?: return
+        val todoSlot = findViewById<FrameLayout>(R.id.ccTodoSlot)
         val bottomRow = findViewById<LinearLayout>(R.id.ccBottomRow)
         val currentFocusTag = focusedTag ?: (currentFocus?.tag as? String)
         grid.removeAllViews()
+        todoSlot?.removeAllViews()
         bottomRow?.removeAllViews()
 
         val wifiSub = getWifiStatusSubtitle()
@@ -10237,9 +10270,25 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         )
 
         for ((idx, item) in cards.withIndex()) {
-            val v = controlCenterCard(item, idx, grid, bottomRow)
+            val v = controlCenterCard(item, idx, grid, todoSlot, bottomRow)
             v.tag = item.title
             grid.addView(v)
+        }
+
+        if (todoSlot != null) {
+            val todoTile = CcTile(
+                getString(R.string.cc_todo),
+                todoTileSubtitle(),
+                R.drawable.ic_todo,
+                accentTint = null
+            ) {
+                closeControlCenter {
+                    openNotesDrawer()
+                }
+            }
+            val wideCard = controlCenterWideCard(todoTile, grid, bottomRow)
+            wideCard.tag = "btn_todo"
+            todoSlot.addView(wideCard)
         }
 
         if (bottomRow != null) {
@@ -10268,13 +10317,19 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                 }
             )
             for ((bIdx, actionItem) in bottomActions.withIndex()) {
-                val btn = controlCenterSquareButton(actionItem.second, bIdx, grid, bottomRow, actionItem.third)
+                val btn = controlCenterSquareButton(actionItem.second, bIdx, grid, todoSlot, bottomRow, actionItem.third)
                 btn.tag = actionItem.first
                 bottomRow.addView(btn)
             }
         }
 
         if (currentFocusTag != null) {
+            if (currentFocusTag == "btn_todo") {
+                todoSlot?.getChildAt(0)?.let { child ->
+                    child.post { child.requestFocus() }
+                    return
+                }
+            }
             for (i in 0 until grid.childCount) {
                 val child = grid.getChildAt(i)
                 if (child.tag == currentFocusTag) {
@@ -10298,6 +10353,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         tile: CcTile,
         idx: Int,
         grid: GridLayout,
+        todoSlot: FrameLayout?,
         bottomRow: LinearLayout?
     ): View {
         val pillRadius = dp(31).toFloat()
@@ -10402,6 +10458,9 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                 KeyEvent.KEYCODE_DPAD_DOWN -> {
                     if (row < 2) {
                         grid.getChildAt(idx + 2)?.requestFocus()
+                    } else if (todoSlot != null && todoSlot.childCount > 0) {
+                        lastCcBottomCol = col
+                        todoSlot.getChildAt(0)?.requestFocus()
                     } else if (bottomRow != null && bottomRow.childCount > 0) {
                         val targetBtn = if (col == 0) 0 else 2
                         bottomRow.getChildAt(targetBtn.coerceAtMost(bottomRow.childCount - 1))?.requestFocus()
@@ -10421,10 +10480,120 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
         return card
     }
 
+    private fun controlCenterWideCard(
+        tile: CcTile,
+        grid: GridLayout,
+        bottomRow: LinearLayout?
+    ): View {
+        val pillRadius = dp(29).toFloat()
+        val normalBg = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x88383C46.toInt(), 0x96181A20.toInt())
+        ).apply {
+            cornerRadius = pillRadius
+            setStroke(dp(1), 0x45FFFFFF)
+        }
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isFocusable = true
+            isClickable = true
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            background = normalBg
+            setOnClickListener { tile.action() }
+        }
+
+        val iconView = ImageView(this).apply {
+            setImageResource(tile.iconRes)
+            setColorFilter(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) }
+        }
+
+        val textCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val titleView = TextView(this).apply {
+            text = tile.title
+            textSize = 13.5f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        val subView = TextView(this).apply {
+            text = tile.subtitle
+            textSize = 11.5f
+            setTextColor(0xB8FFFFFF.toInt())
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(1)
+            }
+        }
+
+        textCol.addView(titleView)
+        textCol.addView(subView)
+        card.addView(iconView)
+        card.addView(textCol)
+
+        card.setOnFocusChangeListener { _, focused ->
+            if (focused) {
+                card.background = GradientDrawable().apply {
+                    cornerRadius = pillRadius
+                    setColor(Color.WHITE)
+                }
+                card.elevation = dp(16).toFloat()
+                card.animate().scaleX(1.03f).scaleY(1.03f).setDuration(160).setInterpolator(DECELERATE).start()
+                iconView.setColorFilter(0xFF111214.toInt())
+                titleView.setTextColor(0xFF111214.toInt())
+                subView.setTextColor(0xFF555555.toInt())
+            } else {
+                card.background = normalBg
+                card.elevation = 0f
+                card.animate().scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(DECELERATE).start()
+                iconView.setColorFilter(Color.WHITE)
+                titleView.setTextColor(Color.WHITE)
+                subView.setTextColor(0xB8FFFFFF.toInt())
+            }
+        }
+
+        card.setOnKeyListener { _, keyCode, event ->
+            if (event.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP -> {
+                    val targetIdx = if (lastCcBottomCol == 1) 5 else 4
+                    grid.getChildAt(targetIdx.coerceAtMost(grid.childCount - 1))?.requestFocus()
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN -> {
+                    if (bottomRow != null && bottomRow.childCount > 0) {
+                        val targetBtn = if (lastCcBottomCol == 1) 2 else 0
+                        bottomRow.getChildAt(targetBtn.coerceAtMost(bottomRow.childCount - 1))?.requestFocus()
+                    }
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
+                else -> false
+            }
+        }
+
+        card.layoutParams = FrameLayout.LayoutParams(dp(356), dp(58)).apply {
+            setMargins(dp(6), dp(6), dp(6), dp(6))
+        }
+        return card
+    }
+
     private fun controlCenterSquareButton(
         iconRes: Int,
         bIdx: Int,
         grid: GridLayout,
+        todoSlot: FrameLayout?,
         bottomRow: LinearLayout,
         onClick: () -> Unit
     ): View {
@@ -10477,8 +10646,13 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
-                        val targetIdx = if (bIdx <= 1) 4 else 5
-                        grid.getChildAt(targetIdx.coerceAtMost(grid.childCount - 1))?.requestFocus()
+                        if (todoSlot != null && todoSlot.childCount > 0) {
+                            lastCcBottomCol = if (bIdx >= 2) 1 else 0
+                            todoSlot.getChildAt(0)?.requestFocus()
+                        } else {
+                            val targetIdx = if (bIdx <= 1) 4 else 5
+                            grid.getChildAt(targetIdx.coerceAtMost(grid.childCount - 1))?.requestFocus()
+                        }
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> true
@@ -10490,6 +10664,302 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
             }
         }
         return btn
+    }
+
+    // ---------- Plume To-Do & Notes (GitHub Sync + QR Pairing) ----------
+
+    private var notesPairServer: NotesPairServer? = null
+    private var notesSyncInFlight = false
+
+    private fun todoTileSubtitle(): String {
+        val st = NotesSync.loadCached(prefs)
+        val open = st.todos.filter { !it.done }
+        if (!NotesSync.isConfigured(prefs) && st.todos.isEmpty() && st.notes.isEmpty()) {
+            return getString(R.string.todo_setup_sub)
+        }
+        return when {
+            open.isNotEmpty() -> {
+                val head = getString(R.string.todo_open_fmt, open.size)
+                val firstText = open.first().text.take(26)
+                "$head · $firstText"
+            }
+            st.notes.isNotEmpty() -> "${getString(R.string.todo_all_done)} · ${getString(R.string.todo_notes_count_fmt, st.notes.size)}"
+            else -> getString(R.string.todo_all_done)
+        }
+    }
+
+    private fun refreshNotesAsync(silent: Boolean = false, reopenFocusIdx: Int? = null) {
+        if (!NotesSync.isConfigured(prefs) || notesSyncInFlight) return
+        notesSyncInFlight = true
+        io.execute {
+            val pulled = NotesSync.pull(prefs)
+            notesSyncInFlight = false
+            ui.post {
+                if (pulled != null) {
+                    if (findViewById<View>(R.id.controlCenterScrim)?.visibility == View.VISIBLE) {
+                        renderControlCenterTiles()
+                    }
+                    if (reopenFocusIdx != null && settingsScrim.visibility == View.VISIBLE) {
+                        openNotesDrawer(focusIdx = reopenFocusIdx, triggerSync = false)
+                    }
+                    if (!silent) toast(getString(R.string.notes_sync_ok))
+                } else if (!silent) {
+                    toast(getString(R.string.notes_sync_failed), long = true)
+                }
+            }
+        }
+    }
+
+    private fun commitNotesMutation(next: NotesState, focusIdx: Int) {
+        NotesSync.saveCached(prefs, next)
+        openNotesDrawer(focusIdx = focusIdx, triggerSync = false)
+        if (NotesSync.isConfigured(prefs)) {
+            io.execute {
+                val ok = NotesSync.push(prefs, next)
+                if (!ok) {
+                    ui.post { toast(getString(R.string.notes_sync_failed)) }
+                }
+            }
+        }
+    }
+
+    private fun openNotesDrawer(focusIdx: Int = 0, triggerSync: Boolean = true) {
+        if (settingsScrim.visibility != View.VISIBLE) showPanel()
+        if (triggerSync && NotesSync.isConfigured(prefs)) {
+            refreshNotesAsync(silent = true, reopenFocusIdx = focusIdx)
+        }
+
+        val st = NotesSync.loadCached(prefs)
+        val rows = ArrayList<Triple<String, String, () -> Unit>>()
+        val styles = ArrayList<RowStyle?>()
+
+        val sortedTodos = st.todos.sortedWith(compareBy<TodoItem> { it.done }.thenByDescending { it.createdAt })
+        val openCount = sortedTodos.count { !it.done }
+        val doneCount = sortedTodos.size - openCount
+
+        rows += page(getString(R.string.todo_add), "+") {
+            openAddTodoDialog()
+        }
+        styles += RowStyle(
+            icon = R.drawable.ic_add,
+            sub = if (openCount > 0) getString(R.string.todo_open_fmt, openCount) else getString(R.string.todo_all_done),
+            area = AREA_ALL
+        )
+
+        sortedTodos.forEach { item ->
+            val myIdx = rows.size
+            val prefix = if (item.done) "✓  " else "○  "
+            rows += page("$prefix${item.text}", if (item.done) "✓" else "") {
+                val updated = st.copy(
+                    updatedAt = System.currentTimeMillis(),
+                    todos = st.todos.map { if (it.id == item.id) it.copy(done = !it.done) else it }
+                )
+                commitNotesMutation(updated, myIdx)
+            }
+            styles += RowStyle(
+                sub = getString(if (item.done) R.string.todo_tap_reopen else R.string.todo_tap_done),
+                area = AREA_ALL
+            )
+        }
+
+        if (doneCount > 0) {
+            rows += page(getString(R.string.todo_clear_done, doneCount), "") {
+                val updated = st.copy(
+                    updatedAt = System.currentTimeMillis(),
+                    todos = st.todos.filter { !it.done }
+                )
+                commitNotesMutation(updated, 0)
+            }
+            styles += RowStyle(icon = R.drawable.ic_todo, area = AREA_ALL)
+        }
+
+        val sortedNotes = st.notes.sortedByDescending { it.updatedAt }
+        sortedNotes.forEach { note ->
+            val myIdx = rows.size
+            val snippet = note.body.replace('\n', ' ').trim().take(48)
+            rows += page(note.title, "›") {
+                showNoteViewer(note, myIdx)
+            }
+            styles += RowStyle(
+                sub = snippet.ifEmpty { getString(R.string.cc_todo) },
+                area = AREA_ALL
+            )
+        }
+
+        rows += page(getString(R.string.notes_add), "+") {
+            openAddNoteDialog()
+        }
+        styles += RowStyle(icon = R.drawable.ic_add, area = AREA_ALL)
+
+        if (NotesSync.isConfigured(prefs)) {
+            val myIdx = rows.size
+            rows += page(getString(R.string.notes_sync_now), "↻") {
+                refreshNotesAsync(silent = false, reopenFocusIdx = myIdx)
+            }
+            styles += RowStyle(
+                icon = R.drawable.ic_auto,
+                sub = prefs.getString(NotesSync.PREF_TARGET, null),
+                area = AREA_ALL
+            )
+        }
+
+        rows += page(getString(R.string.notes_pair_row), "QR ›") {
+            openNotesPairQr()
+        }
+        styles += RowStyle(
+            icon = R.drawable.ic_tune,
+            sub = if (NotesSync.isConfigured(prefs)) getString(R.string.notes_pair_connected, prefs.getString(NotesSync.PREF_TARGET, "")) else getString(R.string.notes_pair_sub),
+            area = AREA_ALL
+        )
+
+        showPage(
+            getString(R.string.cc_todo),
+            rows,
+            focus = focusIdx.coerceIn(0, (rows.size - 1).coerceAtLeast(0)),
+            styles = styles,
+            crumb = getString(R.string.plume_settings)
+        ) {
+            closeLauncherSettings()
+        }
+    }
+
+    private fun openAddTodoDialog() {
+        lateinit var field: EditText
+        val saveAction: (String) -> Unit = { entered ->
+            hideKeyboard(field)
+            val text = entered.trim()
+            setupDialog?.dismiss()
+            if (text.isNotEmpty()) {
+                val st = NotesSync.loadCached(prefs)
+                val now = System.currentTimeMillis()
+                val item = TodoItem("t_${now}_${(1000..9999).random()}", text, false, now)
+                commitNotesMutation(st.copy(updatedAt = now, todos = listOf(item) + st.todos), 1)
+            }
+        }
+        field = textField("", getString(R.string.todo_add_hint), InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_DONE) {
+            saveAction(it)
+        }
+        val box = (field.parent as LinearLayout).apply { setPadding(0, dp(14), 0, dp(4)) }
+        homePopup(
+            0,
+            getString(R.string.todo_add),
+            null,
+            box,
+            getString(R.string.setup_save) to { saveAction(field.text.toString()) },
+            getString(R.string.cancel) to { hideKeyboard(field); setupDialog?.dismiss() }
+        )
+    }
+
+    private fun openAddNoteDialog() {
+        lateinit var titleField: EditText
+        lateinit var bodyField: EditText
+        val saveAction: () -> Unit = {
+            hideKeyboard(bodyField)
+            val title = titleField.text.toString().trim()
+            val body = bodyField.text.toString().trim()
+            setupDialog?.dismiss()
+            if (title.isNotEmpty() || body.isNotEmpty()) {
+                val st = NotesSync.loadCached(prefs)
+                val now = System.currentTimeMillis()
+                val note = NoteItem("n_${now}_${(1000..9999).random()}", title.ifEmpty { "Notiz" }, body, now)
+                commitNotesMutation(st.copy(updatedAt = now, notes = listOf(note) + st.notes), 0)
+            }
+        }
+        titleField = textField("", getString(R.string.notes_title_hint), InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_NEXT) {}
+        bodyField = textField("", getString(R.string.notes_body_hint), InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_DONE) { saveAction() }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(12), 0, dp(4))
+            addView(titleField.parent as View)
+            addView((bodyField.parent as View).apply {
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            })
+        }
+        homePopup(
+            0,
+            getString(R.string.notes_add),
+            null,
+            box,
+            getString(R.string.setup_save) to saveAction,
+            getString(R.string.cancel) to { hideKeyboard(bodyField); setupDialog?.dismiss() }
+        )
+    }
+
+    private fun showNoteViewer(note: NoteItem, returnFocusIdx: Int) {
+        val scroll = android.widget.ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
+            addView(label(note.body.ifBlank { "—" }, 15f).apply {
+                maxLines = 40
+                secondary(0.85f)
+                setLineSpacing(0f, 1.25f)
+            })
+        }
+        homePopup(
+            0,
+            note.title,
+            null,
+            scroll,
+            getString(R.string.setup_close) to { setupDialog?.dismiss() },
+            getString(R.string.delete) to {
+                setupDialog?.dismiss()
+                val st = NotesSync.loadCached(prefs)
+                commitNotesMutation(
+                    st.copy(updatedAt = System.currentTimeMillis(), notes = st.notes.filter { it.id != note.id }),
+                    (returnFocusIdx - 1).coerceAtLeast(0)
+                )
+            }
+        )
+    }
+
+    private fun openNotesPairQr() {
+        val ip = lanAddress() ?: return toast(getString(R.string.connect_network), long = true)
+        notesPairServer?.stop()
+        val status = label(getString(R.string.notes_pair_waiting), 14f).apply { gravity = Gravity.CENTER; maxLines = 2 }
+        val server = try {
+            NotesPairServer((1000..9999).random().toString(), prefs.getString(NotesSync.PREF_TARGET, "").orEmpty()) { target, token ->
+                NotesSync.saveConfig(prefs, target, token)
+                val pulled = NotesSync.pull(prefs)
+                if (pulled != null) {
+                    ui.post {
+                        status.text = getString(R.string.notes_pair_connected, target)
+                        toast(getString(R.string.notes_pair_connected, target))
+                    }
+                    true
+                } else {
+                    false
+                }
+            }
+        } catch (_: IOException) {
+            return toast(getString(R.string.upload_failed), long = true)
+        }
+        notesPairServer = server
+        val url = "http://$ip:${server.port}/${server.code}"
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(4), 0, dp(12))
+            addView(ImageView(this@MainActivity).apply { setImageBitmap(qrBitmap(url, dp(190))) })
+            addView(label(url, 14f).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(4)) })
+            addView(label(getString(R.string.notes_pair_hint), 12f).apply {
+                gravity = Gravity.CENTER
+                alpha = 0.65f
+                maxLines = 3
+            })
+            addView(status.apply { setPadding(0, dp(12), 0, 0) })
+        }
+        showPage(
+            getString(R.string.notes_pair_title),
+            listOf(page(getString(R.string.done)) { openNotesDrawer(0, triggerSync = true) }),
+            top = box,
+            crumb = getString(R.string.cc_todo)
+        ) {
+            openNotesDrawer(0, triggerSync = true)
+        }
+        pageExit = {
+            server.stop()
+            if (notesPairServer === server) notesPairServer = null
+        }
     }
 
     // ---------- Apple Weather Modal Popup ----------

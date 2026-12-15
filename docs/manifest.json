@@ -1,0 +1,17 @@
+{
+  "name": "Plume Notes",
+  "short_name": "Plume Notes",
+  "description": "Minimalistische To-Do-Liste & Notizen mit Live-Sync für Handy, Tablet, Laptop und Plume TV.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#07090E",
+  "theme_color": "#07090E",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

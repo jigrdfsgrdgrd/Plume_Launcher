@@ -17,6 +17,7 @@ Stock Android TV launchers are full of ads, sponsored carousels, and visual clut
 * **Remote Battery Level**: Queries the TV remote's battery percentage directly over Bluetooth LE GATT (`0000180F` Battery Service) so you actually see the battery percentage (e.g. `88%`).
 * **Customizable HDMI / Quick Action Tile**: Configure your preferred HDMI port (with custom label and icon such as PC, AV Receiver, PlayStation, Xbox, Switch, or Apple TV), open the full HDMI Sources drawer, or trigger 4K Aerial screensavers.
 * **Live Storage & Wallpaper Manager**: Shows available internal storage at a glance and opens the storage drawer to manage or delete downloaded 4K Aerial videos and custom wallpapers.
+* **Native To-Do & Notes Pill**: Full-width Control Center pill previewing open tasks and opening a frosted-glass To-Do & Notes drawer synced across phone, tablet, laptop, and TV via the bundled [Plume Notes Web App (PWA)](https://jigrdfsgrdgrd.github.io/Plume_Launcher/) and your own private GitHub repo or Gist (paired by QR code).
 * **Network & Bluetooth**: Fast access to Wi-Fi and Bluetooth accessories, while the app dock smoothly pushes down so elements never overlap.
 
 <p align="center">

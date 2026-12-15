@@ -728,7 +728,7 @@
                     android:textSize="15.5sp" />
             </LinearLayout>
 
-            <!-- Control Center 4x2 Pill Grid -->
+            <!-- Control Center 3x2 Pill Grid -->
             <GridLayout
                 android:id="@+id/ccGrid"
                 android:layout_width="wrap_content"
@@ -737,7 +737,15 @@
                 android:clipToPadding="false"
                 android:columnCount="2" />
 
-            <!-- Bottom Row of 4 Rounded Square Action Buttons -->
+            <!-- Full-width To-Do & Notes Pill -->
+            <FrameLayout
+                android:id="@+id/ccTodoSlot"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:clipChildren="false"
+                android:clipToPadding="false" />
+
+            <!-- Bottom Row of Rounded Square Action Buttons -->
             <LinearLayout
                 android:id="@+id/ccBottomRow"
                 android:layout_width="wrap_content"

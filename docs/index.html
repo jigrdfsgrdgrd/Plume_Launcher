@@ -1,174 +1,1019 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="de">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plume Launcher</title>
-<meta name="description" content="A minimal, ad-free home screen for Android TV and Google TV. Install it with Downloader code 2125356.">
-<meta name="theme-color" content="#0b0b0c" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f4f3f0" media="(prefers-color-scheme: light)">
-<link rel="icon" href="plume-icon.png">
-<link rel="apple-touch-icon" href="plume-icon.png">
-<link rel="stylesheet" href="style.css">
-<script src="theme.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Plume Notes" />
+  <title>Plume Notes</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <style>
+    :root {
+      --bg: #07090e;
+      --surface: rgba(42, 47, 58, 0.42);
+      --surface-strong: rgba(34, 38, 48, 0.72);
+      --surface-hover: rgba(255, 255, 255, 0.11);
+      --border: rgba(255, 255, 255, 0.14);
+      --border-strong: rgba(255, 255, 255, 0.28);
+      --text: #f5f7fa;
+      --text-2: rgba(245, 247, 250, 0.62);
+      --text-3: rgba(245, 247, 250, 0.38);
+      --accent: #ffffff;
+      --accent-fg: #0b0d12;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --radius: 22px;
+      --radius-sm: 14px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(900px 540px at 12% -10%, rgba(96, 130, 196, 0.18), transparent 60%),
+        radial-gradient(760px 480px at 92% 0%, rgba(130, 110, 180, 0.13), transparent 58%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: max(20px, env(safe-area-inset-top)) 20px max(36px, env(safe-area-inset-bottom));
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0.05));
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .logo svg { width: 20px; height: 20px; }
+
+    h1 {
+      font-size: 21px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      margin: 0;
+      line-height: 1.15;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      color: var(--text-2);
+      margin-top: 2px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-3);
+      transition: background 0.2s ease;
+    }
+    .dot.ok { background: var(--ok); }
+    .dot.busy { background: var(--warn); }
+    .dot.err { background: var(--danger); }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    .icon-btn {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    }
+    .icon-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+    .icon-btn:active { transform: scale(0.97); }
+    .icon-btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
+    .icon-btn.primary:hover { background: #e8ecf2; }
+
+    .tabs {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 4px;
+      margin-bottom: 18px;
+      backdrop-filter: blur(20px);
+    }
+
+    .tab {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 550;
+      color: var(--text-2);
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      background: linear-gradient(180deg, rgba(56, 62, 74, 0.44), rgba(22, 25, 33, 0.62));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 620;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text-2);
+    }
+
+    .text-btn {
+      font-size: 12.5px;
+      color: var(--text-2);
+      padding: 5px 10px;
+      border-radius: 8px;
+      transition: background 0.14s, color 0.14s;
+    }
+    .text-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+
+    .add-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    input[type="text"], input[type="password"], textarea {
+      width: 100%;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      font: inherit;
+      font-size: 14.5px;
+      padding: 11px 14px;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    input:focus, textarea:focus {
+      background: rgba(255, 255, 255, 0.11);
+      border-color: rgba(255, 255, 255, 0.55);
+    }
+    input::placeholder, textarea::placeholder { color: var(--text-3); }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .todo-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    .todo-item:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+    .todo-item.done { opacity: 0.52; }
+
+    .check {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1.8px solid rgba(255, 255, 255, 0.42);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+    }
+    .todo-item.done .check {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .todo-text {
+      flex: 1;
+      font-size: 14.5px;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .todo-item.done .todo-text { text-decoration: line-through; }
+
+    .del-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      color: var(--text-3);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background 0.14s, color 0.14s;
+    }
+    .del-btn:hover { background: rgba(248, 113, 113, 0.16); color: var(--danger); }
+
+    .note-card {
+      padding: 14px 15px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.12s;
+    }
+    .note-card:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+    .note-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .note-body {
+      font-size: 13.5px;
+      color: var(--text-2);
+      line-height: 1.45;
+      white-space: pre-wrap;
+      display: -webkit-box;
+      -webkit-line-clamp: 4;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .note-meta {
+      margin-top: 8px;
+      font-size: 11.5px;
+      color: var(--text-3);
+    }
+
+    .empty {
+      text-align: center;
+      padding: 28px 14px;
+      color: var(--text-3);
+      font-size: 13.5px;
+      border: 1px dashed rgba(255, 255, 255, 0.1);
+      border-radius: var(--radius-sm);
+    }
+
+    /* Modals */
+    .scrim {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+    .scrim.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      background: linear-gradient(180deg, rgba(50, 56, 68, 0.92), rgba(20, 23, 30, 0.96));
+      border: 1px solid var(--border-strong);
+      border-radius: 24px;
+      padding: 22px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+    }
+
+    .modal h2 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      font-weight: 650;
+    }
+
+    .modal p.sub {
+      margin: 0 0 16px;
+      font-size: 13.5px;
+      color: var(--text-2);
+      line-height: 1.45;
+    }
+
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 12.5px;
+      color: var(--text-2);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 16px 0;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(16px);
+      background: rgba(245, 247, 250, 0.96);
+      color: #0b0d12;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 10px 18px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 200;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (max-width: 780px) {
+      .tabs { display: flex; }
+      .grid { grid-template-columns: 1fr; }
+      .panel[data-pane].hidden-mobile { display: none; }
+      .hide-sm { display: none; }
+    }
+  </style>
 </head>
 <body>
-<header><div class="wrap">
-  <a class="brand" href="./"><img src="plume-icon.png" alt="">Plume</a>
-  <nav><a class="wide" href="#features">Features</a><a class="wide" href="#install">Install</a><a href="https://github.com/aradhyas8/Plume_Launcher">GitHub</a><a class="btn small" href="#install">Get Plume</a></nav>
-</div></header>
-
-<main>
-  <section class="hero wrap">
-    <img class="logo" src="plume-icon.png" alt="Plume logo" width="112" height="112">
-    <p class="eyebrow">Home screen for Android TV and Google TV</p>
-    <h1>Light as a feather.</h1>
-    <p class="lede">Your apps and what you were watching. No ads, no sponsored rows, no account. Nothing else.</p>
-    <div class="cta">
-      <a class="btn" id="download" href="https://github.com/aradhyas8/Plume_Launcher/releases/latest">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-        <span>Download APK</span><span class="btn-meta" id="download-meta">0.4 MB</span>
-      </a>
-      <a class="code-chip" href="#install" aria-label="Downloader code 2125356, see install steps">
-        <span>Downloader code</span><strong>2125356</strong>
-      </a>
-    </div>
-    <p class="fine">Free and open source · Android 8.0 or newer · GPL-3.0</p>
-  </section>
-
-  <section class="showcase wrap" aria-label="Screenshots">
-    <div class="tv">
-      <img id="shot" src="home-dark.jpg" alt="Plume home screen, dark theme" width="1920" height="1080">
-    </div>
-    <div class="tv-stand" aria-hidden="true"></div>
-    <div class="toggle" role="group" aria-label="Site and screenshot theme">
-      <button type="button" data-shot="dark" aria-pressed="true">Dark</button>
-      <button type="button" data-shot="light" aria-pressed="false">Light</button>
-    </div>
-  </section>
-
-  <section class="stats wrap" aria-label="Measured on a Hisense Google TV">
-    <div><strong>0.4 MB</strong><span>APK size</span></div>
-    <div><strong>~60 MB</strong><span>RAM while running</span></div>
-    <div><strong>0</strong><span>Background services</span></div>
-    <div><strong>~95 ms</strong><span>Back to home</span></div>
-    <p>Measured on a Hisense Google TV (Android 12). The stock Google TV launcher is ~25 MB and uses ~93 MB of RAM.</p>
-  </section>
-
-  <section class="features wrap" id="features">
-    <h2>Everything you use. Nothing you don't.</h2>
-    <div class="tiles">
-      <div class="tile">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
-        <h3>Tiny and fast</h3><p>No third-party libraries and no extra background services. Home is there the moment you press it.</p>
-      </div>
-      <div class="tile">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>
-        <h3>No ads, no tracking</h3><p>No sponsored rows, no account, no analytics. Your settings stay on your TV.</p>
-      </div>
-      <div class="tile">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M10 9l4 2-4 2zM3 21h11"/></svg>
-        <h3>Continue Watching</h3><p>Resume shows and films from your apps, including Stremio, right from the home screen.</p>
-      </div>
-      <div class="tile">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="8" width="5" height="8" rx="1.5"/><rect x="9.5" y="8" width="5" height="8" rx="1.5"/><rect x="16" y="8" width="5" height="8" rx="1.5"/></svg>
-        <h3>A clean apps row</h3><p>Monochrome or colour logos. Reorder, sort by most used, hide apps, or lock the layout with a PIN.</p>
-      </div>
-      <div class="tile">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h14V10"/></svg>
-        <h3>Your Home button</h3><p>The Home button on your remote opens Plume, even on Google TV. Hold it for the Google TV dashboard.</p>
-      </div>
-      <div class="tile">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" class="fill"/></svg>
-        <h3>Your look</h3><p>Light, dark, or automatic with sunrise and sunset, your own photos, weather under the clock and a gallery screensaver.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="install wrap" id="install">
-    <h2>Install in a minute</h2>
-    <p class="sub">Plume isn't on the Play Store. Install it straight on your TV with the free Downloader app.</p>
-
-    <div class="install-grid">
-      <div class="panel code-panel">
-        <p class="label">Downloader code</p>
-        <div class="digits" aria-label="2 1 2 5 3 5 6"><span>2</span><span>1</span><span>2</span><span>5</span><span>3</span><span>5</span><span>6</span></div>
-        <button type="button" class="btn ghost small" data-copy="2125356">Copy code</button>
-        <p class="hint">Always points to the latest release.</p>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12.5l4.5 4.5L19 7.5"/>
+          </svg>
+        </div>
+        <div>
+          <h1>Plume Notes</h1>
+          <div class="sync-pill">
+            <span class="dot" id="syncDot"></span>
+            <span id="syncText">Lokal</span>
+          </div>
+        </div>
       </div>
 
-      <ol class="steps">
-        <li><strong>Get Downloader</strong><span>Search the Play Store on your TV for <em>Downloader</em> by AFTVnews and install it.</span></li>
-        <li><strong>Enter the code</strong><span>Open Downloader, type <b>2125356</b> and select <em>Go</em>. Allow Downloader to install apps when asked.</span></li>
-        <li><strong>Open Plume</strong><span>Install, then open Plume from your apps. Its settings open on first launch to set the Home button and default launcher.</span></li>
-      </ol>
+      <div class="header-actions">
+        <button class="icon-btn" id="refreshBtn" title="Synchronisieren">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          <span class="hide-sm" id="lblSync">Sync</span>
+        </button>
+        <button class="icon-btn" id="settingsBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span id="lblConnect">Sync-Setup</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="todos" id="tabTodos">To-Do</button>
+      <button class="tab" data-tab="notes" id="tabNotes">Notizen</button>
     </div>
 
-    <details class="more">
-      <summary>Other ways to install</summary>
-      <div class="more-body">
-        <p><strong>USB drive.</strong> <a href="https://github.com/aradhyas8/Plume_Launcher/releases/latest">Download the APK</a>, copy it to a USB drive and open it with a file manager on the TV.</p>
-        <p><strong>adb.</strong> From a computer on the same network:</p>
-        <div class="cmd"><code>adb install Plume-1.5.apk</code><button type="button" class="copy-icon" data-copy="adb install Plume-1.5.apk" aria-label="Copy command"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>
-        <p><strong>Android 13 and newer.</strong> Android greys out the Home button switch for apps installed outside the Play Store. The <a href="https://github.com/aradhyas8/Plume_Launcher#home-button-on-android-13-and-newer">README explains the one-time fix</a>.</p>
+    <div class="grid">
+      <section class="panel" data-pane="todos">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span id="hdrTodos">To-Do</span>
+            <span class="badge" id="todoCount">0</span>
+          </div>
+          <button class="text-btn" id="clearDoneBtn" style="display:none">Erledigte entfernen</button>
+        </div>
+
+        <form class="add-row" id="todoForm">
+          <input type="text" id="todoInput" placeholder="Neue Aufgabe hinzufügen…" autocomplete="off" />
+          <button type="submit" class="icon-btn primary" id="addTodoBtn">Hinzufügen</button>
+        </form>
+
+        <div class="list" id="todoList"></div>
+      </section>
+
+      <section class="panel hidden-mobile" data-pane="notes">
+        <div class="panel-head">
+          <div class="panel-title">
+            <span id="hdrNotes">Notizen</span>
+            <span class="badge" id="noteCount">0</span>
+          </div>
+          <button class="icon-btn primary" id="newNoteBtn" style="height:32px;padding:0 12px;font-size:13px">+ Neu</button>
+        </div>
+
+        <div class="list" id="noteList"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Note Editor Modal -->
+  <div class="scrim" id="noteModal">
+    <div class="modal">
+      <h2 id="noteModalTitle">Notiz</h2>
+      <div class="field">
+        <label for="noteTitleInput" id="lblNoteTitle">Titel</label>
+        <input type="text" id="noteTitleInput" placeholder="Titel…" />
       </div>
-    </details>
+      <div class="field">
+        <label for="noteBodyInput" id="lblNoteBody">Inhalt</label>
+        <textarea id="noteBodyInput" rows="6" placeholder="Notiz schreiben…"></textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="icon-btn" id="deleteNoteBtn" style="color:var(--danger);margin-right:auto;display:none">Löschen</button>
+        <button class="icon-btn" id="cancelNoteBtn">Abbrechen</button>
+        <button class="icon-btn primary" id="saveNoteBtn">Speichern</button>
+      </div>
+    </div>
+  </div>
 
-    <p class="after">After that, Plume updates itself from <b>Plume settings → Updates</b>.</p>
-  </section>
-</main>
+  <!-- Sync Settings Modal -->
+  <div class="scrim" id="syncModal">
+    <div class="modal">
+      <h2 id="syncModalTitle">GitHub Sync</h2>
+      <p class="sub" id="syncModalSub">Synchronisiere deine Aufgaben und Notizen über ein privates GitHub-Repo (z. B. <code>name/plume-notes-data</code>) oder ein privates Gist (<code>gist:ID</code>).</p>
+      <div class="field">
+        <label for="cfgTarget" id="lblTarget">Ziel (owner/repo oder gist:ID)</label>
+        <input type="text" id="cfgTarget" placeholder="benutzer/plume-notes-data" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="cfgToken" id="lblToken">GitHub Personal Access Token</label>
+        <input type="password" id="cfgToken" placeholder="ghp_… oder github_pat_…" autocomplete="off" />
+      </div>
+      <div class="modal-actions">
+        <button class="icon-btn" id="closeSyncBtn">Abbrechen</button>
+        <button class="icon-btn primary" id="saveSyncBtn">Verbinden & Sync</button>
+      </div>
+      <div class="divider"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="icon-btn" id="copyDeviceLinkBtn" style="flex:1;justify-content:center">Geräte-Link kopieren</button>
+        <button class="icon-btn" id="copyTvCodeBtn" style="flex:1;justify-content:center">TV-Code kopieren</button>
+      </div>
+    </div>
+  </div>
 
-<footer><div class="wrap">
-  <span class="foot-brand"><img src="plume-icon.png" alt="">Plume Launcher by aradhyas8 · GPL-3.0</span>
-  <span><a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a> · <a href="https://github.com/aradhyas8/Plume_Launcher/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/aradhyas8/Plume_Launcher">GitHub</a></span>
-</div></footer>
+  <div class="toast" id="toast"></div>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    const isDe = (navigator.language || 'de').toLowerCase().startsWith('de');
+    const T = isDe ? {
+      local: 'Lokal (Sync nicht eingerichtet)',
+      syncing: 'Synchronisiert…',
+      synced: 'Synchronisiert',
+      syncErr: 'Sync-Fehler',
+      clearDone: 'Erledigte entfernen',
+      addTodoPh: 'Neue Aufgabe hinzufügen…',
+      add: 'Hinzufügen',
+      newNote: '+ Neu',
+      emptyTodos: 'Keine offenen Aufgaben.',
+      emptyNotes: 'Noch keine Notizen vorhanden.',
+      editNote: 'Notiz bearbeiten',
+      createNote: 'Neue Notiz',
+      del: 'Löschen',
+      cancel: 'Abbrechen',
+      save: 'Speichern',
+      copiedLink: 'Geräte-Link kopiert (auf Handy/Tablet öffnen)',
+      copiedTv: 'TV-Sync-Code kopiert (im TV-QR-Menü einfügen)',
+      setupFirst: 'Bitte zuerst Ziel & Token speichern',
+      imported: 'Sync-Konfiguration übernommen',
+      connected: 'Mit GitHub verbunden',
+      untitled: 'Ohne Titel'
+    } : {
+      local: 'Local (Sync not configured)',
+      syncing: 'Syncing…',
+      synced: 'Synced',
+      syncErr: 'Sync error',
+      clearDone: 'Clear completed',
+      addTodoPh: 'Add a new task…',
+      add: 'Add',
+      newNote: '+ New',
+      emptyTodos: 'No tasks yet.',
+      emptyNotes: 'No notes yet.',
+      editNote: 'Edit note',
+      createNote: 'New note',
+      del: 'Delete',
+      cancel: 'Cancel',
+      save: 'Save',
+      copiedLink: 'Device link copied (open on phone/tablet)',
+      copiedTv: 'TV sync code copied (paste in TV QR page)',
+      setupFirst: 'Please save target & token first',
+      imported: 'Sync configuration imported',
+      connected: 'Connected to GitHub',
+      untitled: 'Untitled'
+    };
 
-<script>
-(function () {
-  // The Dark/Light switch under the screenshot sets the theme of the screenshot and the whole site.
-  var shot = document.getElementById('shot');
-  var buttons = document.querySelectorAll('[data-shot]');
-  function show(theme) {
-    shot.src = 'home-' + theme + '.jpg';
-    shot.alt = 'Plume home screen, ' + theme + ' theme';
-    buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.shot === theme)); });
-  }
-  buttons.forEach(function (b) { b.addEventListener('click', function () { plumeSetTheme(b.dataset.shot); }); });
-  document.addEventListener('themechange', function (e) { show(e.detail); });
-  show(plumeTheme());
+    const STORE_KEY = 'plume_notes_data_v1';
+    const CFG_KEY = 'plume_notes_cfg_v1';
 
-  // Copy buttons.
-  var toast = document.getElementById('toast'), timer;
-  function say(text) {
-    toast.textContent = text;
-    toast.classList.add('on');
-    clearTimeout(timer);
-    timer = setTimeout(function () { toast.classList.remove('on'); }, 1800);
-  }
-  document.querySelectorAll('[data-copy]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      if (!navigator.clipboard) return say(b.dataset.copy);
-      navigator.clipboard.writeText(b.dataset.copy).then(function () { say('Copied ' + b.dataset.copy); }, function () { say(b.dataset.copy); });
+    let state = loadLocal() || { version: 1, updatedAt: Date.now(), todos: [], notes: [] };
+    let cfg = loadCfg();
+    let remoteSha = null;
+    let pushTimer = null;
+    let editingNoteId = null;
+
+    function loadLocal() {
+      try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { return null; }
+    }
+    function saveLocal() {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    }
+    function loadCfg() {
+      try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch { return {}; }
+    }
+    function saveCfg(c) {
+      cfg = c;
+      localStorage.setItem(CFG_KEY, JSON.stringify(c));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function setSyncStatus(kind, text) {
+      const dot = document.getElementById('syncDot');
+      dot.className = 'dot ' + (kind || '');
+      document.getElementById('syncText').textContent = text;
+    }
+
+    function uid(prefix) {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    }
+
+    function utf8ToB64(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      bytes.forEach((b) => bin += String.fromCharCode(b));
+      return btoa(bin);
+    }
+    function b64ToUtf8(b64) {
+      const bin = atob(b64.replace(/\s/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+
+    function handleHashImport() {
+      if (!location.hash || !location.hash.startsWith('#sync=')) return;
+      try {
+        const raw = decodeURIComponent(location.hash.slice(6));
+        const parsed = JSON.parse(b64ToUtf8(raw));
+        if (parsed.target && parsed.token) {
+          saveCfg({ target: parsed.target.trim(), token: parsed.token.trim() });
+          history.replaceState(null, '', location.pathname + location.search);
+          showToast(T.imported);
+        }
+      } catch (e) {
+        console.warn('Hash import failed', e);
+      }
+    }
+
+    function ghHeaders() {
+      return {
+        'Authorization': `Bearer ${cfg.token}`,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+    }
+
+    function isGistTarget(target) {
+      return (target || '').toLowerCase().startsWith('gist:');
+    }
+
+    async function fetchRemote() {
+      if (!cfg.target || !cfg.token) return null;
+      if (isGistTarget(cfg.target)) {
+        const id = cfg.target.slice(5).trim();
+        const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(id)}`, { headers: ghHeaders(), cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const file = json.files['notes.json'] || Object.values(json.files)[0];
+        if (!file || !file.content) return null;
+        return { data: JSON.parse(file.content), sha: json.updated_at };
+      } else {
+        const res = await fetch(`https://api.github.com/repos/${cfg.target}/contents/notes.json`, { headers: ghHeaders(), cache: 'no-store' });
+        if (res.status === 404) return { data: null, sha: null };
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        remoteSha = json.sha;
+        return { data: JSON.parse(b64ToUtf8(json.content)), sha: json.sha };
+      }
+    }
+
+    async function pushRemote(retry = true) {
+      if (!cfg.target || !cfg.token) {
+        setSyncStatus('', T.local);
+        return;
+      }
+      setSyncStatus('busy', T.syncing);
+      const serialized = JSON.stringify(state, null, 2);
+      try {
+        if (isGistTarget(cfg.target)) {
+          const id = cfg.target.slice(5).trim();
+          const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: ghHeaders(),
+            body: JSON.stringify({ files: { 'notes.json': { content: serialized } } })
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } else {
+          if (!remoteSha) {
+            const cur = await fetchRemote().catch(() => null);
+            if (cur && cur.sha) remoteSha = cur.sha;
+          }
+          const payload = {
+            message: 'Sync Plume Notes',
+            content: utf8ToB64(serialized),
+            ...(remoteSha ? { sha: remoteSha } : {})
+          };
+          const res = await fetch(`https://api.github.com/repos/${cfg.target}/contents/notes.json`, {
+            method: 'PUT',
+            headers: ghHeaders(),
+            body: JSON.stringify(payload)
+          });
+          if (res.status === 409 && retry) {
+            const latest = await fetchRemote();
+            if (latest && latest.data) {
+              state = mergeStates(latest.data, state);
+              saveLocal();
+              render();
+            }
+            return pushRemote(false);
+          }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const out = await res.json();
+          if (out.content && out.content.sha) remoteSha = out.content.sha;
+        }
+        const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setSyncStatus('ok', `${T.synced} · ${t}`);
+      } catch (e) {
+        console.error(e);
+        setSyncStatus('err', `${T.syncErr} (${e.message})`);
+      }
+    }
+
+    function mergeStates(remote, local) {
+      const todoMap = new Map();
+      (remote.todos || []).forEach((x) => todoMap.set(x.id, x));
+      (local.todos || []).forEach((x) => todoMap.set(x.id, x));
+      const noteMap = new Map();
+      (remote.notes || []).forEach((x) => noteMap.set(x.id, x));
+      (local.notes || []).forEach((x) => {
+        const prev = noteMap.get(x.id);
+        if (!prev || (x.updatedAt || 0) >= (prev.updatedAt || 0)) noteMap.set(x.id, x);
+      });
+      return {
+        version: 1,
+        updatedAt: Math.max(remote.updatedAt || 0, local.updatedAt || 0, Date.now()),
+        todos: Array.from(todoMap.values()),
+        notes: Array.from(noteMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      };
+    }
+
+    async function pullRemote() {
+      if (!cfg.target || !cfg.token) {
+        setSyncStatus('', T.local);
+        return;
+      }
+      setSyncStatus('busy', T.syncing);
+      try {
+        const res = await fetchRemote();
+        if (res && res.data) {
+          state = {
+            version: 1,
+            updatedAt: res.data.updatedAt || Date.now(),
+            todos: Array.isArray(res.data.todos) ? res.data.todos : [],
+            notes: Array.isArray(res.data.notes) ? res.data.notes : []
+          };
+          saveLocal();
+          render();
+        } else if (res && res.data === null) {
+          await pushRemote();
+          return;
+        }
+        const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setSyncStatus('ok', `${T.synced} · ${t}`);
+      } catch (e) {
+        console.error(e);
+        setSyncStatus('err', `${T.syncErr} (${e.message})`);
+      }
+    }
+
+    function schedulePush() {
+      state.updatedAt = Date.now();
+      saveLocal();
+      render();
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => pushRemote(), 350);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function render() {
+      const todos = state.todos || [];
+      const openCount = todos.filter((x) => !x.done).length;
+      const doneCount = todos.length - openCount;
+      document.getElementById('todoCount').textContent = openCount;
+      document.getElementById('clearDoneBtn').style.display = doneCount > 0 ? '' : 'none';
+
+      const todoList = document.getElementById('todoList');
+      if (!todos.length) {
+        todoList.innerHTML = `<div class="empty">${escapeHtml(T.emptyTodos)}</div>`;
+      } else {
+        const sorted = [...todos].sort((a, b) => Number(!!a.done) - Number(!!b.done) || (b.createdAt || 0) - (a.createdAt || 0));
+        todoList.innerHTML = sorted.map((t) => `
+          <div class="todo-item ${t.done ? 'done' : ''}" data-id="${escapeHtml(t.id)}">
+            <button class="check" data-toggle="${escapeHtml(t.id)}" aria-label="Toggle">
+              ${t.done ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}
+            </button>
+            <div class="todo-text">${escapeHtml(t.text)}</div>
+            <button class="del-btn" data-del="${escapeHtml(t.id)}" aria-label="Delete">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        `).join('');
+      }
+
+      const notes = state.notes || [];
+      document.getElementById('noteCount').textContent = notes.length;
+      const noteList = document.getElementById('noteList');
+      if (!notes.length) {
+        noteList.innerHTML = `<div class="empty">${escapeHtml(T.emptyNotes)}</div>`;
+      } else {
+        const sortedNotes = [...notes].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        noteList.innerHTML = sortedNotes.map((n) => {
+          const dt = n.updatedAt ? new Date(n.updatedAt).toLocaleDateString([], { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+          return `
+            <div class="note-card" data-note="${escapeHtml(n.id)}">
+              <div class="note-title">${escapeHtml(n.title || T.untitled)}</div>
+              ${n.body ? `<div class="note-body">${escapeHtml(n.body)}</div>` : ''}
+              ${dt ? `<div class="note-meta">${escapeHtml(dt)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    // Event wiring
+    document.getElementById('todoForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('todoInput');
+      const text = input.value.trim();
+      if (!text) return;
+      state.todos.unshift({ id: uid('t'), text, done: false, createdAt: Date.now() });
+      input.value = '';
+      schedulePush();
     });
-  });
 
-  // Point the download button straight at the latest APK when GitHub answers.
-  fetch('https://api.github.com/repos/aradhyas8/Plume_Launcher/releases/latest')
-    .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
-    .then(function (rel) {
-      var apk = (rel.assets || []).filter(function (a) { return /\.apk$/i.test(a.name); })[0];
-      if (!apk) return;
-      document.getElementById('download').href = apk.browser_download_url;
-      document.getElementById('download-meta').textContent =
-        'v' + rel.tag_name.replace(/^v/i, '') + ' · ' + (apk.size / 1048576).toFixed(1) + ' MB';
-      var name = apk.name;
-      document.querySelectorAll('.cmd code').forEach(function (c) { c.textContent = 'adb install ' + name; });
-      document.querySelectorAll('.cmd [data-copy]').forEach(function (b) { b.dataset.copy = 'adb install ' + name; });
-    })
-    .catch(function () {});
-})();
-</script>
+    document.getElementById('todoList').addEventListener('click', (e) => {
+      const tog = e.target.closest('[data-toggle]');
+      if (tog) {
+        const id = tog.getAttribute('data-toggle');
+        const item = state.todos.find((x) => x.id === id);
+        if (item) { item.done = !item.done; schedulePush(); }
+        return;
+      }
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        const id = del.getAttribute('data-del');
+        state.todos = state.todos.filter((x) => x.id !== id);
+        schedulePush();
+      }
+    });
+
+    document.getElementById('clearDoneBtn').addEventListener('click', () => {
+      state.todos = state.todos.filter((x) => !x.done);
+      schedulePush();
+    });
+
+    function openNoteModal(note) {
+      editingNoteId = note ? note.id : null;
+      document.getElementById('noteModalTitle').textContent = note ? T.editNote : T.createNote;
+      document.getElementById('noteTitleInput').value = note ? (note.title || '') : '';
+      document.getElementById('noteBodyInput').value = note ? (note.body || '') : '';
+      document.getElementById('deleteNoteBtn').style.display = note ? '' : 'none';
+      document.getElementById('noteModal').classList.add('open');
+      document.getElementById('noteTitleInput').focus();
+    }
+
+    document.getElementById('newNoteBtn').addEventListener('click', () => openNoteModal(null));
+    document.getElementById('noteList').addEventListener('click', (e) => {
+      const card = e.target.closest('[data-note]');
+      if (!card) return;
+      const note = state.notes.find((x) => x.id === card.getAttribute('data-note'));
+      if (note) openNoteModal(note);
+    });
+
+    document.getElementById('cancelNoteBtn').addEventListener('click', () => {
+      document.getElementById('noteModal').classList.remove('open');
+    });
+
+    document.getElementById('saveNoteBtn').addEventListener('click', () => {
+      const title = document.getElementById('noteTitleInput').value.trim();
+      const body = document.getElementById('noteBodyInput').value.trim();
+      if (!title && !body) {
+        document.getElementById('noteModal').classList.remove('open');
+        return;
+      }
+      if (editingNoteId) {
+        const n = state.notes.find((x) => x.id === editingNoteId);
+        if (n) { n.title = title || T.untitled; n.body = body; n.updatedAt = Date.now(); }
+      } else {
+        state.notes.unshift({ id: uid('n'), title: title || T.untitled, body, updatedAt: Date.now() });
+      }
+      document.getElementById('noteModal').classList.remove('open');
+      schedulePush();
+    });
+
+    document.getElementById('deleteNoteBtn').addEventListener('click', () => {
+      if (editingNoteId) {
+        state.notes = state.notes.filter((x) => x.id !== editingNoteId);
+        document.getElementById('noteModal').classList.remove('open');
+        schedulePush();
+      }
+    });
+
+    // Sync Modal
+    document.getElementById('settingsBtn').addEventListener('click', () => {
+      document.getElementById('cfgTarget').value = cfg.target || '';
+      document.getElementById('cfgToken').value = cfg.token || '';
+      document.getElementById('syncModal').classList.add('open');
+    });
+    document.getElementById('closeSyncBtn').addEventListener('click', () => {
+      document.getElementById('syncModal').classList.remove('open');
+    });
+    document.getElementById('saveSyncBtn').addEventListener('click', async () => {
+      const target = document.getElementById('cfgTarget').value.trim();
+      const token = document.getElementById('cfgToken').value.trim();
+      if (!target || !token) return showToast(T.setupFirst);
+      remoteSha = null;
+      saveCfg({ target, token });
+      document.getElementById('syncModal').classList.remove('open');
+      await pullRemote();
+      showToast(T.connected);
+    });
+
+    function buildSyncPayload() {
+      const target = (document.getElementById('cfgTarget').value || cfg.target || '').trim();
+      const token = (document.getElementById('cfgToken').value || cfg.token || '').trim();
+      if (!target || !token) return null;
+      return utf8ToB64(JSON.stringify({ target, token }));
+    }
+
+    document.getElementById('copyDeviceLinkBtn').addEventListener('click', async () => {
+      const code = buildSyncPayload();
+      if (!code) return showToast(T.setupFirst);
+      const url = `${location.origin}${location.pathname}#sync=${encodeURIComponent(code)}`;
+      await navigator.clipboard.writeText(url);
+      showToast(T.copiedLink);
+    });
+
+    document.getElementById('copyTvCodeBtn').addEventListener('click', async () => {
+      const code = buildSyncPayload();
+      if (!code) return showToast(T.setupFirst);
+      await navigator.clipboard.writeText(code);
+      showToast(T.copiedTv);
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', () => pullRemote());
+
+    // Mobile tabs
+    document.querySelectorAll('.tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const which = btn.getAttribute('data-tab');
+        document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('.panel[data-pane]').forEach((p) => {
+          p.classList.toggle('hidden-mobile', p.getAttribute('data-pane') !== which);
+        });
+      });
+    });
+
+    // Close modals on backdrop click or Esc
+    document.querySelectorAll('.scrim').forEach((s) => {
+      s.addEventListener('click', (e) => { if (e.target === s) s.classList.remove('open'); });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') document.querySelectorAll('.scrim.open').forEach((s) => s.classList.remove('open'));
+    });
+
+    // Apply locale text
+    document.getElementById('todoInput').placeholder = T.addTodoPh;
+    document.getElementById('addTodoBtn').textContent = T.add;
+    document.getElementById('clearDoneBtn').textContent = T.clearDone;
+    document.getElementById('newNoteBtn').textContent = T.newNote;
+    document.getElementById('deleteNoteBtn').textContent = T.del;
+    document.getElementById('cancelNoteBtn').textContent = T.cancel;
+    document.getElementById('saveNoteBtn').textContent = T.save;
+    document.getElementById('closeSyncBtn').textContent = T.cancel;
+
+    handleHashImport();
+    render();
+    pullRemote();
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') pullRemote();
+    });
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && cfg.target && cfg.token) pullRemote();
+    }, 30000);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  </script>
 </body>
 </html>

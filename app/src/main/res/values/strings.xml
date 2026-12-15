@@ -354,4 +354,27 @@
     <string name="wp_interval_video">When video ends</string>
     <string name="wp_interval_mins">Every %1$d min</string>
     <string name="wp_delete_failed">Could not delete file</string>
+    <string name="cc_todo">To-Do &amp; Notes</string>
+    <string name="todo_setup_sub">Tap to pair with phone / laptop</string>
+    <string name="todo_all_done">All caught up</string>
+    <string name="todo_open_fmt">%1$d open</string>
+    <string name="todo_notes_count_fmt">%1$d notes</string>
+    <string name="todo_add">New task…</string>
+    <string name="todo_add_hint">Enter a new task</string>
+    <string name="todo_clear_done">Clear completed (%1$d)</string>
+    <string name="todo_tap_done">Press OK to mark done</string>
+    <string name="todo_tap_reopen">Completed · Press OK to reopen</string>
+    <string name="notes_add">New note…</string>
+    <string name="notes_title_hint">Note title</string>
+    <string name="notes_body_hint">Note text…</string>
+    <string name="notes_sync_now">Sync now</string>
+    <string name="notes_sync_ok">Notes synced</string>
+    <string name="notes_sync_failed">Sync failed. Check connection or token.</string>
+    <string name="notes_pair_row">Connect phone / laptop (QR)</string>
+    <string name="notes_pair_sub">Scan QR code to link GitHub Sync</string>
+    <string name="notes_pair_title">Pair Plume Notes</string>
+    <string name="notes_pair_hint">Scan with your phone or open this address on your laptop on the same Wi-Fi.</string>
+    <string name="notes_pair_waiting">Waiting for pairing…</string>
+    <string name="notes_pair_connected">Connected to %1$s</string>
+    <string name="notes_empty">No tasks or notes yet</string>
 </resources>
