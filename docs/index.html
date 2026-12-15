@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#07090E" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -10,15 +10,16 @@
   <title>Plume Notes</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
   <style>
     :root {
       --bg: #07090e;
-      --surface: rgba(42, 47, 58, 0.42);
-      --surface-strong: rgba(34, 38, 48, 0.72);
+      --surface: rgba(42, 47, 58, 0.44);
+      --surface-strong: rgba(30, 34, 44, 0.76);
       --surface-hover: rgba(255, 255, 255, 0.11);
-      --border: rgba(255, 255, 255, 0.14);
-      --border-strong: rgba(255, 255, 255, 0.28);
+      --border: rgba(255, 255, 255, 0.12);
+      --border-strong: rgba(255, 255, 255, 0.24);
       --text: #f5f7fa;
       --text-2: rgba(245, 247, 250, 0.62);
       --text-3: rgba(245, 247, 250, 0.38);
@@ -33,23 +34,52 @@
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-    html, body {
+    html {
+      background-color: var(--bg);
+      color-scheme: dark;
+      height: 100%;
+    }
+
+    body {
       margin: 0;
       padding: 0;
       min-height: 100%;
-      background:
-        radial-gradient(900px 540px at 12% -10%, rgba(96, 130, 196, 0.18), transparent 60%),
-        radial-gradient(760px 480px at 92% 0%, rgba(130, 110, 180, 0.13), transparent 58%),
-        var(--bg);
+      background-color: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
+      overscroll-behavior-y: contain;
+    }
+
+    /* Fixed ambient lighting prevents iOS Dynamic Island scroll seams */
+    .bg-glow {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(900px 540px at 14% -8%, rgba(96, 130, 196, 0.16), transparent 60%),
+        radial-gradient(760px 480px at 92% 2%, rgba(130, 110, 180, 0.11), transparent 58%);
+    }
+
+    /* Clean dark gradient behind iOS status bar / Dynamic Island when scrolling */
+    .top-safe-fade {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: calc(env(safe-area-inset-top, 0px) + 10px);
+      background: linear-gradient(180deg, rgba(7, 9, 14, 0.94) 55%, rgba(7, 9, 14, 0) 100%);
+      pointer-events: none;
+      z-index: 40;
     }
 
     .app {
-      max-width: 1040px;
+      position: relative;
+      z-index: 1;
+      max-width: 1020px;
       margin: 0 auto;
-      padding: max(20px, env(safe-area-inset-top)) 20px max(36px, env(safe-area-inset-bottom));
+      padding: 28px 24px 44px;
     }
 
     header {
@@ -64,6 +94,7 @@
       display: flex;
       align-items: center;
       gap: 12px;
+      min-width: 0;
     }
 
     .logo {
@@ -77,23 +108,32 @@
       flex-shrink: 0;
     }
 
-    .logo svg { width: 20px; height: 20px; }
+    .logo svg { width: 19px; height: 19px; }
+
+    .brand-text {
+      min-width: 0;
+    }
 
     h1 {
       font-size: 21px;
       font-weight: 650;
-      letter-spacing: -0.02em;
+      letter-spacing: -0.025em;
       margin: 0;
       line-height: 1.15;
+      white-space: nowrap;
     }
 
     .sync-pill {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       font-size: 12.5px;
       color: var(--text-2);
       margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
     }
 
     .dot {
@@ -101,6 +141,7 @@
       height: 7px;
       border-radius: 50%;
       background: var(--text-3);
+      flex-shrink: 0;
       transition: background 0.2s ease;
     }
     .dot.ok { background: var(--ok); }
@@ -111,6 +152,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-shrink: 0;
     }
 
     button {
@@ -127,42 +169,93 @@
       border-radius: 999px;
       background: var(--surface);
       border: 1px solid var(--border);
-      backdrop-filter: blur(22px);
-      -webkit-backdrop-filter: blur(22px);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 7px;
       font-size: 13.5px;
       font-weight: 500;
+      white-space: nowrap;
       transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
     }
     .icon-btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
-    .icon-btn:active { transform: scale(0.97); }
+    .icon-btn:active { transform: scale(0.96); }
     .icon-btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent; font-weight: 600; }
     .icon-btn.primary:hover { background: #e8ecf2; }
 
+    /* Unsynced quick-connect banner */
+    .connect-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 15px 18px;
+      margin-bottom: 18px;
+      border-radius: 20px;
+      background: linear-gradient(180deg, rgba(64, 72, 88, 0.42), rgba(26, 30, 40, 0.65));
+      border: 1px solid var(--border-strong);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+    }
+    .connect-banner.visible { display: flex; }
+    .connect-banner-title {
+      font-size: 14.5px;
+      font-weight: 620;
+      margin-bottom: 2px;
+    }
+    .connect-banner-sub {
+      font-size: 12.5px;
+      color: var(--text-2);
+      line-height: 1.38;
+    }
+    .connect-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    /* Segmented mobile tabs */
     .tabs {
       display: none;
-      background: var(--surface);
+      background: rgba(34, 38, 48, 0.56);
       border: 1px solid var(--border);
-      border-radius: 14px;
+      border-radius: 15px;
       padding: 4px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
       backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
     }
 
     .tab {
       flex: 1;
       padding: 9px 12px;
-      border-radius: 10px;
+      border-radius: 11px;
       font-size: 14px;
-      font-weight: 550;
+      font-weight: 560;
       color: var(--text-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
       transition: background 0.16s ease, color 0.16s ease;
+    }
+    .tab .tab-count {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: inherit;
     }
     .tab.active {
       background: var(--accent);
       color: var(--accent-fg);
+    }
+    .tab.active .tab-count {
+      background: rgba(0, 0, 0, 0.12);
     }
 
     .grid {
@@ -173,13 +266,13 @@
     }
 
     .panel {
-      background: linear-gradient(180deg, rgba(56, 62, 74, 0.44), rgba(22, 25, 33, 0.62));
+      background: linear-gradient(180deg, rgba(50, 56, 68, 0.42), rgba(20, 23, 31, 0.62));
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 20px;
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(26px);
+      -webkit-backdrop-filter: blur(26px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.32);
     }
 
     .panel-head {
@@ -211,8 +304,8 @@
     .text-btn {
       font-size: 12.5px;
       color: var(--text-2);
-      padding: 5px 10px;
-      border-radius: 8px;
+      padding: 6px 10px;
+      border-radius: 9px;
       transition: background 0.14s, color 0.14s;
     }
     .text-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
@@ -221,6 +314,7 @@
       display: flex;
       gap: 8px;
       margin-bottom: 14px;
+      align-items: center;
     }
 
     input[type="text"], input[type="password"], textarea {
@@ -230,42 +324,54 @@
       border-radius: var(--radius-sm);
       color: var(--text);
       font: inherit;
-      font-size: 14.5px;
+      font-size: 15px;
       padding: 11px 14px;
       outline: none;
+      -webkit-appearance: none;
+      appearance: none;
       transition: border-color 0.15s, background 0.15s;
     }
     input:focus, textarea:focus {
       background: rgba(255, 255, 255, 0.11);
-      border-color: rgba(255, 255, 255, 0.55);
+      border-color: rgba(255, 255, 255, 0.5);
     }
     input::placeholder, textarea::placeholder { color: var(--text-3); }
+
+    .add-submit {
+      height: 44px;
+      padding: 0 16px;
+      flex-shrink: 0;
+    }
+    .add-submit .plus-ico { display: none; }
 
     .list {
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
     }
 
     .todo-item {
       display: flex;
       align-items: center;
       gap: 12px;
+      min-height: 48px;
       padding: 11px 12px;
       border-radius: var(--radius-sm);
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.045);
       border: 1px solid rgba(255, 255, 255, 0.07);
-      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s, transform 0.12s;
     }
     .todo-item:hover {
-      background: rgba(255, 255, 255, 0.09);
-      border-color: rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.085);
+      border-color: rgba(255, 255, 255, 0.15);
     }
-    .todo-item.done { opacity: 0.52; }
+    .todo-item:active { transform: scale(0.99); }
+    .todo-item.done { opacity: 0.48; }
 
     .check {
-      width: 22px;
-      height: 22px;
+      width: 23px;
+      height: 23px;
       border-radius: 50%;
       border: 1.8px solid rgba(255, 255, 255, 0.42);
       display: grid;
@@ -281,16 +387,16 @@
 
     .todo-text {
       flex: 1;
-      font-size: 14.5px;
-      line-height: 1.35;
+      font-size: 15px;
+      line-height: 1.38;
       word-break: break-word;
     }
     .todo-item.done .todo-text { text-decoration: line-through; }
 
     .del-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
       color: var(--text-3);
       display: grid;
       place-items: center;
@@ -300,26 +406,27 @@
     .del-btn:hover { background: rgba(248, 113, 113, 0.16); color: var(--danger); }
 
     .note-card {
-      padding: 14px 15px;
+      padding: 15px 16px;
       border-radius: var(--radius-sm);
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.045);
       border: 1px solid rgba(255, 255, 255, 0.08);
       cursor: pointer;
       transition: background 0.15s, border-color 0.15s, transform 0.12s;
     }
     .note-card:hover {
-      background: rgba(255, 255, 255, 0.09);
-      border-color: rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.085);
+      border-color: rgba(255, 255, 255, 0.18);
     }
+    .note-card:active { transform: scale(0.99); }
     .note-title {
-      font-size: 15px;
+      font-size: 15.5px;
       font-weight: 600;
       margin-bottom: 4px;
     }
     .note-body {
       font-size: 13.5px;
       color: var(--text-2);
-      line-height: 1.45;
+      line-height: 1.48;
       white-space: pre-wrap;
       display: -webkit-box;
       -webkit-line-clamp: 4;
@@ -327,25 +434,25 @@
       overflow: hidden;
     }
     .note-meta {
-      margin-top: 8px;
+      margin-top: 9px;
       font-size: 11.5px;
       color: var(--text-3);
     }
 
     .empty {
       text-align: center;
-      padding: 28px 14px;
+      padding: 32px 16px;
       color: var(--text-3);
-      font-size: 13.5px;
-      border: 1px dashed rgba(255, 255, 255, 0.1);
+      font-size: 14px;
+      border: 1px dashed rgba(255, 255, 255, 0.09);
       border-radius: var(--radius-sm);
     }
 
-    /* Modals */
+    /* Modals & Bottom Sheets */
     .scrim {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.62);
+      background: rgba(0, 0, 0, 0.64);
       backdrop-filter: blur(12px);
       -webkit-backdrop-filter: blur(12px);
       display: none;
@@ -358,18 +465,30 @@
 
     .modal {
       width: 100%;
-      max-width: 480px;
-      background: linear-gradient(180deg, rgba(50, 56, 68, 0.92), rgba(20, 23, 30, 0.96));
+      max-width: 470px;
+      background: linear-gradient(180deg, rgba(46, 52, 64, 0.94), rgba(18, 21, 28, 0.98));
       border: 1px solid var(--border-strong);
-      border-radius: 24px;
+      border-radius: 26px;
       padding: 22px;
-      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
+      max-height: 90dvh;
+      overflow-y: auto;
+    }
+
+    .sheet-grab {
+      display: none;
+      width: 36px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.24);
+      margin: -6px auto 14px;
     }
 
     .modal h2 {
       margin: 0 0 6px;
       font-size: 19px;
       font-weight: 650;
+      letter-spacing: -0.02em;
     }
 
     .modal p.sub {
@@ -388,6 +507,89 @@
       font-weight: 500;
     }
 
+    .connected-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      margin-bottom: 14px;
+    }
+    .connected-card .cc-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #a7f3d0;
+    }
+    .connected-card .cc-sub {
+      font-size: 12px;
+      color: var(--text-2);
+      margin-top: 2px;
+      word-break: break-all;
+    }
+
+    .quick-box {
+      padding: 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .quick-box-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .quick-box-sub {
+      font-size: 12.5px;
+      color: var(--text-2);
+      margin-bottom: 10px;
+      line-height: 1.4;
+    }
+    .quick-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .action-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .action-row .icon-btn,
+    .action-stack .icon-btn {
+      width: 100%;
+      height: 42px;
+    }
+    .action-row .icon-btn { flex: 1; min-width: 140px; }
+
+    details.manual-details {
+      margin-top: 8px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+    details.manual-details summary {
+      font-size: 13px;
+      color: var(--text-2);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 2px;
+      user-select: none;
+    }
+    details.manual-details summary::-webkit-details-marker { display: none; }
+    details.manual-details[open] summary { margin-bottom: 12px; color: var(--text); }
+
     .modal-actions {
       display: flex;
       justify-content: flex-end;
@@ -396,16 +598,10 @@
       flex-wrap: wrap;
     }
 
-    .divider {
-      height: 1px;
-      background: var(--border);
-      margin: 16px 0;
-    }
-
     .toast {
       position: fixed;
       left: 50%;
-      bottom: 24px;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
       transform: translateX(-50%) translateY(16px);
       background: rgba(245, 247, 250, 0.96);
       color: #0b0d12;
@@ -417,19 +613,110 @@
       pointer-events: none;
       transition: opacity 0.2s, transform 0.2s;
       z-index: 200;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+      max-width: calc(100vw - 32px);
+      text-align: center;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
     }
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
     @media (max-width: 780px) {
+      .app {
+        padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px calc(env(safe-area-inset-bottom, 0px) + 28px);
+      }
+
+      header {
+        margin-bottom: 18px;
+        gap: 10px;
+      }
+
+      .logo {
+        width: 36px;
+        height: 36px;
+        border-radius: 11px;
+      }
+
+      h1 {
+        font-size: 20px;
+      }
+
+      .sync-pill {
+        font-size: 12px;
+      }
+
+      .header-actions .icon-btn {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border-radius: 50%;
+      }
+      .hide-sm { display: none; }
+
+      .connect-banner {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 15px 16px;
+        gap: 12px;
+      }
+      .connect-banner-actions {
+        width: 100%;
+      }
+      .connect-banner-actions .icon-btn {
+        flex: 1;
+        height: 42px;
+      }
+
       .tabs { display: flex; }
       .grid { grid-template-columns: 1fr; }
+      .panel {
+        padding: 16px;
+        border-radius: 20px;
+      }
       .panel[data-pane].hidden-mobile { display: none; }
-      .hide-sm { display: none; }
+      .panel-head { margin-bottom: 12px; }
+
+      input[type="text"], input[type="password"], textarea {
+        font-size: 16px; /* prevents iOS focus auto-zoom */
+        padding: 12px 14px;
+      }
+
+      .add-row {
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .add-submit {
+        width: 46px;
+        height: 46px;
+        padding: 0;
+        border-radius: 14px;
+      }
+      .add-submit .add-label { display: none; }
+      .add-submit .plus-ico { display: block; }
+
+      .list { gap: 9px; }
+      .todo-item {
+        min-height: 50px;
+        padding: 12px 13px;
+      }
+
+      /* Native iOS bottom sheet modals */
+      .scrim {
+        align-items: flex-end;
+        padding: 0;
+      }
+      .modal {
+        max-width: 100%;
+        border-radius: 26px 26px 0 0;
+        border-bottom: none;
+        padding: 18px 18px calc(env(safe-area-inset-bottom, 0px) + 22px);
+      }
+      .sheet-grab { display: block; }
     }
   </style>
 </head>
 <body>
+  <div class="bg-glow" aria-hidden="true"></div>
+  <div class="top-safe-fade" aria-hidden="true"></div>
+
   <div class="app">
     <header>
       <div class="brand">
@@ -438,30 +725,48 @@
             <path d="M5 12.5l4.5 4.5L19 7.5"/>
           </svg>
         </div>
-        <div>
+        <div class="brand-text">
           <h1>Plume Notes</h1>
           <div class="sync-pill">
             <span class="dot" id="syncDot"></span>
-            <span id="syncText">Lokal</span>
+            <span id="syncText">Nicht verbunden</span>
           </div>
         </div>
       </div>
 
       <div class="header-actions">
-        <button class="icon-btn" id="refreshBtn" title="Synchronisieren">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+        <button class="icon-btn" id="refreshBtn" title="Synchronisieren" aria-label="Synchronisieren">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
           <span class="hide-sm" id="lblSync">Sync</span>
         </button>
-        <button class="icon-btn" id="settingsBtn">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span id="lblConnect">Sync-Setup</span>
+        <button class="icon-btn" id="settingsBtn" title="Sync-Setup" aria-label="Sync-Setup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="hide-sm" id="lblConnect">Sync-Setup</span>
         </button>
       </div>
     </header>
 
+    <!-- Shown only while this device / Home-Screen PWA isn't linked yet -->
+    <div class="connect-banner" id="connectBanner">
+      <div>
+        <div class="connect-banner-title" id="bannerTitle">Gerät mit deinen Aufgaben verbinden</div>
+        <div class="connect-banner-sub" id="bannerSub">Kopiere am Laptop den Sync-Code (oder Geräte-Link) und tippe hier auf Einfügen.</div>
+      </div>
+      <div class="connect-banner-actions">
+        <button class="icon-btn primary" id="bannerPasteBtn">Sync-Code einfügen</button>
+        <button class="icon-btn" id="bannerManualBtn">Manuell</button>
+      </div>
+    </div>
+
     <div class="tabs" role="tablist">
-      <button class="tab active" data-tab="todos" id="tabTodos">To-Do</button>
-      <button class="tab" data-tab="notes" id="tabNotes">Notizen</button>
+      <button class="tab active" data-tab="todos" id="tabTodos">
+        <span>To-Do</span>
+        <span class="tab-count" id="tabTodoCount">0</span>
+      </button>
+      <button class="tab" data-tab="notes" id="tabNotes">
+        <span>Notizen</span>
+        <span class="tab-count" id="tabNoteCount">0</span>
+      </button>
     </div>
 
     <div class="grid">
@@ -475,8 +780,11 @@
         </div>
 
         <form class="add-row" id="todoForm">
-          <input type="text" id="todoInput" placeholder="Neue Aufgabe hinzufügen…" autocomplete="off" />
-          <button type="submit" class="icon-btn primary" id="addTodoBtn">Hinzufügen</button>
+          <input type="text" id="todoInput" placeholder="Neue Aufgabe…" autocomplete="off" />
+          <button type="submit" class="icon-btn primary add-submit" id="addTodoBtn" aria-label="Hinzufügen">
+            <span class="add-label">Hinzufügen</span>
+            <svg class="plus-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
         </form>
 
         <div class="list" id="todoList"></div>
@@ -488,7 +796,7 @@
             <span id="hdrNotes">Notizen</span>
             <span class="badge" id="noteCount">0</span>
           </div>
-          <button class="icon-btn primary" id="newNoteBtn" style="height:32px;padding:0 12px;font-size:13px">+ Neu</button>
+          <button class="icon-btn primary" id="newNoteBtn" style="height:34px;padding:0 13px;font-size:13px">+ Neu</button>
         </div>
 
         <div class="list" id="noteList"></div>
@@ -499,6 +807,7 @@
   <!-- Note Editor Modal -->
   <div class="scrim" id="noteModal">
     <div class="modal">
+      <div class="sheet-grab" aria-hidden="true"></div>
       <h2 id="noteModalTitle">Notiz</h2>
       <div class="field">
         <label for="noteTitleInput" id="lblNoteTitle">Titel</label>
@@ -519,24 +828,58 @@
   <!-- Sync Settings Modal -->
   <div class="scrim" id="syncModal">
     <div class="modal">
-      <h2 id="syncModalTitle">GitHub Sync</h2>
-      <p class="sub" id="syncModalSub">Synchronisiere deine Aufgaben und Notizen über ein privates GitHub-Repo (z. B. <code>name/plume-notes-data</code>) oder ein privates Gist (<code>gist:ID</code>).</p>
-      <div class="field">
-        <label for="cfgTarget" id="lblTarget">Ziel (owner/repo oder gist:ID)</label>
-        <input type="text" id="cfgTarget" placeholder="benutzer/plume-notes-data" autocomplete="off" />
+      <div class="sheet-grab" aria-hidden="true"></div>
+      <h2 id="syncModalTitle">Geräte-Sync</h2>
+      <p class="sub" id="syncModalSub">Synchronisiert deine Aufgaben und Notizen zwischen Handy, Laptop, Tablet und TV.</p>
+
+      <!-- Connected view -->
+      <div id="connectedSection" style="display:none">
+        <div class="connected-card">
+          <div>
+            <div class="cc-title" id="ccStatusTitle">Verbunden</div>
+            <div class="cc-sub" id="ccTargetLabel"></div>
+          </div>
+          <span class="dot ok" style="width:9px;height:9px"></span>
+        </div>
+
+        <div class="action-stack">
+          <button class="icon-btn primary" id="copySyncCodeBtn">Sync-Code für Handy / Tablet kopieren</button>
+          <button class="icon-btn" id="shareSyncCodeBtn" style="display:none">Sync-Code teilen…</button>
+        </div>
+        <div class="action-row">
+          <button class="icon-btn" id="copyDeviceLinkBtn">Geräte-Link</button>
+          <button class="icon-btn" id="copyTvCodeBtn">TV-Code</button>
+        </div>
       </div>
-      <div class="field">
-        <label for="cfgToken" id="lblToken">GitHub Personal Access Token</label>
-        <input type="password" id="cfgToken" placeholder="ghp_… oder github_pat_…" autocomplete="off" />
+
+      <!-- Quick paste view (shown prominently when not connected) -->
+      <div class="quick-box" id="quickPasteSection">
+        <div class="quick-box-title" id="quickTitle">Schnell verbinden (1 Klick)</div>
+        <div class="quick-box-sub" id="quickSub">Sync-Code (<code>PLUME:…</code>) oder Geräte-Link einfügen — verbindet sofort und bleibt in der App gespeichert.</div>
+        <div class="quick-row">
+          <input type="text" id="quickCodeInput" placeholder="Sync-Code oder Link einfügen…" autocomplete="off" />
+          <button class="icon-btn primary" id="quickPasteBtn" style="height:44px;flex-shrink:0">Einfügen</button>
+        </div>
       </div>
+
+      <details class="manual-details" id="manualDetails">
+        <summary id="manualSummary">Manuell einrichten / Zugangsdaten <span>›</span></summary>
+        <div class="field">
+          <label for="cfgTarget" id="lblTarget">GitHub-Repo (owner/repo) oder Gist (gist:ID)</label>
+          <input type="text" id="cfgTarget" placeholder="benutzer/plume-notes-data" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="cfgToken" id="lblToken">GitHub Personal Access Token</label>
+          <input type="password" id="cfgToken" placeholder="github_pat_… oder ghp_…" autocomplete="off" />
+        </div>
+        <div class="modal-actions" style="margin-top:12px">
+          <button class="icon-btn" id="disconnectSyncBtn" style="color:var(--danger);margin-right:auto;display:none">Trennen</button>
+          <button class="icon-btn primary" id="saveSyncBtn">Speichern & Sync</button>
+        </div>
+      </details>
+
       <div class="modal-actions">
-        <button class="icon-btn" id="closeSyncBtn">Abbrechen</button>
-        <button class="icon-btn primary" id="saveSyncBtn">Verbinden & Sync</button>
-      </div>
-      <div class="divider"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="icon-btn" id="copyDeviceLinkBtn" style="flex:1;justify-content:center">Geräte-Link kopieren</button>
-        <button class="icon-btn" id="copyTvCodeBtn" style="flex:1;justify-content:center">TV-Code kopieren</button>
+        <button class="icon-btn" id="closeSyncBtn">Schließen</button>
       </div>
     </div>
   </div>
@@ -545,49 +888,64 @@
 
   <script>
     const isDe = (navigator.language || 'de').toLowerCase().startsWith('de');
+    const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
     const T = isDe ? {
-      local: 'Lokal (Sync nicht eingerichtet)',
+      local: 'Nicht verbunden',
       syncing: 'Synchronisiert…',
       synced: 'Synchronisiert',
       syncErr: 'Sync-Fehler',
       clearDone: 'Erledigte entfernen',
-      addTodoPh: 'Neue Aufgabe hinzufügen…',
+      addTodoPh: 'Neue Aufgabe…',
       add: 'Hinzufügen',
       newNote: '+ Neu',
-      emptyTodos: 'Keine offenen Aufgaben.',
-      emptyNotes: 'Noch keine Notizen vorhanden.',
+      emptyTodos: 'Alles erledigt.',
+      emptyNotes: 'Noch keine Notizen.',
       editNote: 'Notiz bearbeiten',
       createNote: 'Neue Notiz',
       del: 'Löschen',
       cancel: 'Abbrechen',
+      close: 'Schließen',
       save: 'Speichern',
-      copiedLink: 'Geräte-Link kopiert (auf Handy/Tablet öffnen)',
-      copiedTv: 'TV-Sync-Code kopiert (im TV-QR-Menü einfügen)',
+      copiedCode: 'Sync-Code kopiert — in der Handy-App einfach auf „Sync-Code einfügen“ tippen',
+      copiedLink: 'Geräte-Link kopiert',
+      copiedTv: 'TV-Code kopiert',
       setupFirst: 'Bitte zuerst Ziel & Token speichern',
-      imported: 'Sync-Konfiguration übernommen',
+      invalidCode: 'Kein gültiger Sync-Code erkannt',
+      pasteHint: 'Code einfach oben ins Feld einfügen',
+      imported: 'Verbunden & synchronisiert',
+      importedIosBrowser: 'Verbunden — für Home-Bildschirm-App einfach Sync-Code dort einfügen',
       connected: 'Mit GitHub verbunden',
+      disconnected: 'Sync getrennt',
       untitled: 'Ohne Titel'
     } : {
-      local: 'Local (Sync not configured)',
+      local: 'Not connected',
       syncing: 'Syncing…',
       synced: 'Synced',
       syncErr: 'Sync error',
       clearDone: 'Clear completed',
-      addTodoPh: 'Add a new task…',
+      addTodoPh: 'New task…',
       add: 'Add',
       newNote: '+ New',
-      emptyTodos: 'No tasks yet.',
+      emptyTodos: 'All caught up.',
       emptyNotes: 'No notes yet.',
       editNote: 'Edit note',
       createNote: 'New note',
       del: 'Delete',
       cancel: 'Cancel',
+      close: 'Close',
       save: 'Save',
-      copiedLink: 'Device link copied (open on phone/tablet)',
-      copiedTv: 'TV sync code copied (paste in TV QR page)',
+      copiedCode: 'Sync code copied — open the phone app and tap "Paste sync code"',
+      copiedLink: 'Device link copied',
+      copiedTv: 'TV code copied',
       setupFirst: 'Please save target & token first',
-      imported: 'Sync configuration imported',
+      invalidCode: 'Not a valid sync code',
+      pasteHint: 'Paste your sync code into the field above',
+      imported: 'Connected & synced',
+      importedIosBrowser: 'Connected — paste the sync code inside your Home Screen app too',
       connected: 'Connected to GitHub',
+      disconnected: 'Sync disconnected',
       untitled: 'Untitled'
     };
 
@@ -604,14 +962,24 @@
       try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch { return null; }
     }
     function saveLocal() {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch {}
     }
     function loadCfg() {
       try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch { return {}; }
     }
     function saveCfg(c) {
-      cfg = c;
-      localStorage.setItem(CFG_KEY, JSON.stringify(c));
+      cfg = c || {};
+      try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch {}
+      updateConnectBanner();
+    }
+
+    function isConfigured() {
+      return !!(cfg && cfg.target && cfg.token);
+    }
+
+    function updateConnectBanner() {
+      const banner = document.getElementById('connectBanner');
+      if (banner) banner.classList.toggle('visible', !isConfigured());
     }
 
     function showToast(msg) {
@@ -619,7 +987,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.remove('show'), 2400);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
     }
 
     function setSyncStatus(kind, text) {
@@ -639,24 +1007,53 @@
       return btoa(bin);
     }
     function b64ToUtf8(b64) {
-      const bin = atob(b64.replace(/\s/g, ''));
+      const clean = b64.replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(clean);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       return new TextDecoder().decode(bytes);
     }
 
+    /** Accepts PLUME:<b64>, full https://...#sync=<b64>, or raw <b64> */
+    function parseSyncString(raw) {
+      if (!raw || typeof raw !== 'string') return null;
+      let s = raw.trim();
+      const hashIdx = s.indexOf('#sync=');
+      if (hashIdx >= 0) {
+        s = decodeURIComponent(s.slice(hashIdx + 6).split(/[&\s]/)[0]);
+      } else if (s.toUpperCase().startsWith('PLUME:')) {
+        s = s.slice(6).trim();
+      }
+      try {
+        const parsed = JSON.parse(b64ToUtf8(s));
+        if (parsed && typeof parsed.target === 'string' && typeof parsed.token === 'string' && parsed.target.trim() && parsed.token.trim()) {
+          return { target: parsed.target.trim(), token: parsed.token.trim() };
+        }
+      } catch {}
+      return null;
+    }
+
+    async function applyParsedSync(parsed) {
+      if (!parsed) return false;
+      remoteSha = null;
+      saveCfg(parsed);
+      document.getElementById('syncModal').classList.remove('open');
+      await pullRemote();
+      showToast(T.imported);
+      return true;
+    }
+
     function handleHashImport() {
       if (!location.hash || !location.hash.startsWith('#sync=')) return;
-      try {
-        const raw = decodeURIComponent(location.hash.slice(6));
-        const parsed = JSON.parse(b64ToUtf8(raw));
-        if (parsed.target && parsed.token) {
-          saveCfg({ target: parsed.target.trim(), token: parsed.token.trim() });
-          history.replaceState(null, '', location.pathname + location.search);
-          showToast(T.imported);
-        }
-      } catch (e) {
-        console.warn('Hash import failed', e);
+      const parsed = parseSyncString(location.hash);
+      if (!parsed) return;
+      saveCfg(parsed);
+      // On iOS Safari (non-standalone), keep hash until added to Home Screen; strip on desktop or standalone PWA
+      if (!isIOS || isStandalone) {
+        history.replaceState(null, '', location.pathname + location.search);
+        showToast(T.imported);
+      } else {
+        showToast(T.importedIosBrowser);
       }
     }
 
@@ -673,7 +1070,7 @@
     }
 
     async function fetchRemote() {
-      if (!cfg.target || !cfg.token) return null;
+      if (!isConfigured()) return null;
       if (isGistTarget(cfg.target)) {
         const id = cfg.target.slice(5).trim();
         const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(id)}`, { headers: ghHeaders(), cache: 'no-store' });
@@ -693,7 +1090,7 @@
     }
 
     async function pushRemote(retry = true) {
-      if (!cfg.target || !cfg.token) {
+      if (!isConfigured()) {
         setSyncStatus('', T.local);
         return;
       }
@@ -763,7 +1160,7 @@
     }
 
     async function pullRemote() {
-      if (!cfg.target || !cfg.token) {
+      if (!isConfigured()) {
         setSyncStatus('', T.local);
         return;
       }
@@ -808,6 +1205,7 @@
       const openCount = todos.filter((x) => !x.done).length;
       const doneCount = todos.length - openCount;
       document.getElementById('todoCount').textContent = openCount;
+      document.getElementById('tabTodoCount').textContent = openCount;
       document.getElementById('clearDoneBtn').style.display = doneCount > 0 ? '' : 'none';
 
       const todoList = document.getElementById('todoList');
@@ -816,12 +1214,12 @@
       } else {
         const sorted = [...todos].sort((a, b) => Number(!!a.done) - Number(!!b.done) || (b.createdAt || 0) - (a.createdAt || 0));
         todoList.innerHTML = sorted.map((t) => `
-          <div class="todo-item ${t.done ? 'done' : ''}" data-id="${escapeHtml(t.id)}">
-            <button class="check" data-toggle="${escapeHtml(t.id)}" aria-label="Toggle">
+          <div class="todo-item ${t.done ? 'done' : ''}" data-toggle="${escapeHtml(t.id)}">
+            <button type="button" class="check" aria-label="Toggle">
               ${t.done ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}
             </button>
             <div class="todo-text">${escapeHtml(t.text)}</div>
-            <button class="del-btn" data-del="${escapeHtml(t.id)}" aria-label="Delete">
+            <button type="button" class="del-btn" data-del="${escapeHtml(t.id)}" aria-label="Delete">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
             </button>
           </div>
@@ -830,6 +1228,7 @@
 
       const notes = state.notes || [];
       document.getElementById('noteCount').textContent = notes.length;
+      document.getElementById('tabNoteCount').textContent = notes.length;
       const noteList = document.getElementById('noteList');
       if (!notes.length) {
         noteList.innerHTML = `<div class="empty">${escapeHtml(T.emptyNotes)}</div>`;
@@ -860,18 +1259,19 @@
     });
 
     document.getElementById('todoList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        e.stopPropagation();
+        const id = del.getAttribute('data-del');
+        state.todos = state.todos.filter((x) => x.id !== id);
+        schedulePush();
+        return;
+      }
       const tog = e.target.closest('[data-toggle]');
       if (tog) {
         const id = tog.getAttribute('data-toggle');
         const item = state.todos.find((x) => x.id === id);
         if (item) { item.done = !item.done; schedulePush(); }
-        return;
-      }
-      const del = e.target.closest('[data-del]');
-      if (del) {
-        const id = del.getAttribute('data-del');
-        state.todos = state.todos.filter((x) => x.id !== id);
-        schedulePush();
       }
     });
 
@@ -887,7 +1287,7 @@
       document.getElementById('noteBodyInput').value = note ? (note.body || '') : '';
       document.getElementById('deleteNoteBtn').style.display = note ? '' : 'none';
       document.getElementById('noteModal').classList.add('open');
-      document.getElementById('noteTitleInput').focus();
+      setTimeout(() => document.getElementById('noteTitleInput').focus(), 60);
     }
 
     document.getElementById('newNoteBtn').addEventListener('click', () => openNoteModal(null));
@@ -928,14 +1328,67 @@
     });
 
     // Sync Modal
-    document.getElementById('settingsBtn').addEventListener('click', () => {
+    function openSyncModal(focusQuick = false, openManual = false) {
+      const connected = isConfigured();
+      document.getElementById('connectedSection').style.display = connected ? '' : 'none';
+      document.getElementById('quickPasteSection').style.display = connected ? 'none' : '';
+      document.getElementById('ccTargetLabel').textContent = cfg.target || '';
       document.getElementById('cfgTarget').value = cfg.target || '';
       document.getElementById('cfgToken').value = cfg.token || '';
+      document.getElementById('quickCodeInput').value = '';
+      document.getElementById('disconnectSyncBtn').style.display = connected ? '' : 'none';
+      document.getElementById('shareSyncCodeBtn').style.display = (connected && typeof navigator.share === 'function') ? '' : 'none';
+      document.getElementById('manualDetails').open = openManual;
       document.getElementById('syncModal').classList.add('open');
-    });
+      if (focusQuick && !connected) {
+        setTimeout(() => document.getElementById('quickCodeInput').focus(), 80);
+      }
+    }
+
+    async function tryConnectFromClipboard(fallbackToModal = true) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const clip = await navigator.clipboard.readText();
+          const parsed = parseSyncString(clip);
+          if (parsed) return applyParsedSync(parsed);
+          if (clip && clip.trim()) {
+            showToast(T.invalidCode);
+            if (fallbackToModal) openSyncModal(true, false);
+            return false;
+          }
+        }
+      } catch {
+        // iOS may require pasting directly into an input if clipboard prompt was dismissed
+      }
+      if (fallbackToModal) {
+        openSyncModal(true, false);
+        showToast(T.pasteHint);
+      }
+      return false;
+    }
+
+    document.getElementById('settingsBtn').addEventListener('click', () => openSyncModal(false, false));
+    document.getElementById('bannerPasteBtn').addEventListener('click', () => tryConnectFromClipboard(true));
+    document.getElementById('bannerManualBtn').addEventListener('click', () => openSyncModal(false, true));
     document.getElementById('closeSyncBtn').addEventListener('click', () => {
       document.getElementById('syncModal').classList.remove('open');
     });
+
+    document.getElementById('quickPasteBtn').addEventListener('click', async () => {
+      const val = document.getElementById('quickCodeInput').value.trim();
+      if (val) {
+        const parsed = parseSyncString(val);
+        if (!parsed) return showToast(T.invalidCode);
+        return applyParsedSync(parsed);
+      }
+      await tryConnectFromClipboard(false);
+    });
+
+    document.getElementById('quickCodeInput').addEventListener('input', async (e) => {
+      const parsed = parseSyncString(e.target.value);
+      if (parsed) await applyParsedSync(parsed);
+    });
+
     document.getElementById('saveSyncBtn').addEventListener('click', async () => {
       const target = document.getElementById('cfgTarget').value.trim();
       const token = document.getElementById('cfgToken').value.trim();
@@ -947,6 +1400,14 @@
       showToast(T.connected);
     });
 
+    document.getElementById('disconnectSyncBtn').addEventListener('click', () => {
+      remoteSha = null;
+      saveCfg({});
+      setSyncStatus('', T.local);
+      document.getElementById('syncModal').classList.remove('open');
+      showToast(T.disconnected);
+    });
+
     function buildSyncPayload() {
       const target = (document.getElementById('cfgTarget').value || cfg.target || '').trim();
       const token = (document.getElementById('cfgToken').value || cfg.token || '').trim();
@@ -954,18 +1415,49 @@
       return utf8ToB64(JSON.stringify({ target, token }));
     }
 
+    async function copyTextSafe(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      return true;
+    }
+
+    document.getElementById('copySyncCodeBtn').addEventListener('click', async () => {
+      const code = buildSyncPayload();
+      if (!code) return showToast(T.setupFirst);
+      await copyTextSafe(`PLUME:${code}`);
+      showToast(T.copiedCode);
+    });
+
+    document.getElementById('shareSyncCodeBtn').addEventListener('click', async () => {
+      const code = buildSyncPayload();
+      if (!code) return showToast(T.setupFirst);
+      try {
+        await navigator.share({ title: 'Plume Notes Sync-Code', text: `PLUME:${code}` });
+      } catch {}
+    });
+
     document.getElementById('copyDeviceLinkBtn').addEventListener('click', async () => {
       const code = buildSyncPayload();
       if (!code) return showToast(T.setupFirst);
       const url = `${location.origin}${location.pathname}#sync=${encodeURIComponent(code)}`;
-      await navigator.clipboard.writeText(url);
+      await copyTextSafe(url);
       showToast(T.copiedLink);
     });
 
     document.getElementById('copyTvCodeBtn').addEventListener('click', async () => {
       const code = buildSyncPayload();
       if (!code) return showToast(T.setupFirst);
-      await navigator.clipboard.writeText(code);
+      await copyTextSafe(code);
       showToast(T.copiedTv);
     });
 
@@ -992,15 +1484,16 @@
 
     // Apply locale text
     document.getElementById('todoInput').placeholder = T.addTodoPh;
-    document.getElementById('addTodoBtn').textContent = T.add;
+    document.querySelector('#addTodoBtn .add-label').textContent = T.add;
     document.getElementById('clearDoneBtn').textContent = T.clearDone;
     document.getElementById('newNoteBtn').textContent = T.newNote;
     document.getElementById('deleteNoteBtn').textContent = T.del;
     document.getElementById('cancelNoteBtn').textContent = T.cancel;
     document.getElementById('saveNoteBtn').textContent = T.save;
-    document.getElementById('closeSyncBtn').textContent = T.cancel;
+    document.getElementById('closeSyncBtn').textContent = T.close;
 
     handleHashImport();
+    updateConnectBanner();
     render();
     pullRemote();
 
@@ -1008,7 +1501,7 @@
       if (document.visibilityState === 'visible') pullRemote();
     });
     setInterval(() => {
-      if (document.visibilityState === 'visible' && cfg.target && cfg.token) pullRemote();
+      if (document.visibilityState === 'visible' && isConfigured()) pullRemote();
     }, 30000);
 
     if ('serviceWorker' in navigator) {
