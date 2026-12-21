@@ -414,7 +414,7 @@ internal fun isBannerStyle(style: String) = style.startsWith("banner")
 
 internal fun iconStyleOf(stored: String?, oldColour: Boolean) =
 
-    stored?.takeIf { it in ICON_STYLE_KEYS } ?: "banner"
+    stored?.takeIf { it in ICON_STYLE_KEYS } ?: if (oldColour) "colour" else "mono"
 
 internal fun ensureHomeServiceGlobally(context: Context) {
 
@@ -503,6 +503,20 @@ class MainActivity : Activity() {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
 
     }
+
+    private val thumbCache = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
+
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+
+    }
+
+    private val bannerCache = java.util.concurrent.ConcurrentHashMap<String, Drawable>()
+    private val bannerChecked = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val aerialFileCache = java.util.concurrent.ConcurrentHashMap<String, File>()
+    private val aerialFileSizeCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    @Volatile private var aerialCacheReady = false
+    @Volatile private var cachedFreeStorageBytes = -1L
+    @Volatile private var cachedAerialStorageBytes = 0L
 
     // Kept across activity rebuilds (theme switch), so the new home screen shows its apps at once.
 
@@ -731,7 +745,11 @@ class MainActivity : Activity() {
 
         setContentView(R.layout.activity_main)
         initVideoWallpaper()
-        ensureCore4KAerialsDownloaded()
+        io.execute {
+            AERIAL_4K_CATALOG
+            refreshAerialFileIndex()
+            ensureCore4KAerialsDownloaded()
+        }
 
         glass = GlassLayer(this)
 
@@ -1018,6 +1036,8 @@ class MainActivity : Activity() {
 
         Bing.refresh(applicationContext, prefs)
 
+        io.execute { refreshAerialFileIndex() }
+
         ui.post { updateBadge() } // after layout, so the icon has its size
 
     }
@@ -1126,6 +1146,7 @@ class MainActivity : Activity() {
         super.onTrimMemory(level)
 
         posters.evictAll()
+        thumbCache.evictAll()
 
     }
 
@@ -2398,6 +2419,57 @@ class MainActivity : Activity() {
         if (::glass.isInitialized) glass.animate().alpha(0f).setDuration(550L).start()
 
         showAerialCaption(activeChoice)
+        updateAerialFullscreenNowPlaying(MediaBridge.currentTrack)
+    }
+
+    private fun updateAerialFullscreenNowPlaying(track: MediaTrackInfo?) {
+        val box = findViewById<View>(R.id.aerialNowPlayingBox) ?: return
+        val shouldShow = isAerialFullscreen && track != null && track.title.isNotEmpty() && track.isPlaying
+        if (!shouldShow) {
+            if (box.visibility == View.VISIBLE) {
+                box.animate().cancel()
+                box.animate().alpha(0f).setDuration(220L).withEndAction {
+                    box.visibility = View.GONE
+                }.start()
+            }
+            return
+        }
+        val t = track!!
+        findViewById<TextView>(R.id.aerialNpTitle)?.text = t.title
+        findViewById<TextView>(R.id.aerialNpArtist)?.apply {
+            text = t.artist.ifEmpty { t.packageName }
+            visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
+        findViewById<ImageView>(R.id.aerialNpArt)?.apply {
+            clipToOutline = true
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(0x28FFFFFF)
+            }
+            if (t.art != null) {
+                clearColorFilter()
+                setPadding(0, 0, 0, 0)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setImageBitmap(t.art)
+            } else {
+                setImageResource(R.drawable.ic_speaker)
+                setColorFilter(Color.WHITE)
+                setPadding(dp(7), dp(7), dp(7), dp(7))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+        }
+        box.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x99383D48.toInt(), 0xB8181B22.toInt())
+        ).apply {
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(1), 0x45FFFFFF)
+        }
+        if (box.visibility != View.VISIBLE || box.alpha < 0.99f) {
+            box.animate().cancel()
+            box.visibility = View.VISIBLE
+            box.animate().alpha(1f).setDuration(380L).setInterpolator(DECELERATE).start()
+        }
     }
 
     private fun exitAerialFullscreen(immediate: Boolean = false) {
@@ -2405,6 +2477,7 @@ class MainActivity : Activity() {
         isAerialFullscreen = false
         fullscreenAerialChoice = null
         aerialCaptionHideRunnable?.let { ui.removeCallbacks(it) }
+        updateAerialFullscreenNowPlaying(null)
         findViewById<View>(R.id.aerialCaptionBox)?.apply {
             animate().cancel()
             if (immediate) {
@@ -2467,9 +2540,27 @@ class MainActivity : Activity() {
 
     private fun aerialShuffleMode(): String = prefs.getString("aerial_shuffle", "shuffle") ?: "shuffle"
 
+    private fun isNightAerial(item: Aerial4KItem): Boolean {
+        if (item.category == "space") return true
+        val hay = "${item.title} ${item.location}".lowercase(Locale.ROOT)
+        if (Regex("\\biss\\b").containsMatchIn(hay)) return true
+        return listOf("nacht", "night", "aurora", "polarlicht", "orbit", "dämmer", "abend", "sonnenuntergang", "sunset", "dusk", "milch", "stern")
+            .any { it in hay }
+    }
+
+    private fun isNightTimeNow(): Boolean {
+        val now = System.currentTimeMillis()
+        return if (prefs.contains("geo_lat") && prefs.contains("geo_lon")) {
+            Sun.dark(prefs.getFloat("geo_lat", 0f).toDouble(), prefs.getFloat("geo_lon", 0f).toDouble(), now)
+        } else {
+            val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            h < 7 || h >= 19
+        }
+    }
+
     private fun stepAerialVideo(dir: Int, showCaption: Boolean = true, auto: Boolean = false) {
-        val available = AERIAL_4K_CATALOG.map { it.choice }.filter { hasLocalAerial(it) }.distinct()
-        if (available.isEmpty()) return
+        val allAvailable = AERIAL_4K_CATALOG.map { it.choice }.filter { hasLocalAerial(it) }.distinct()
+        if (allAvailable.isEmpty()) return
 
         val cur = (if (isAerialFullscreen) fullscreenAerialChoice else null) ?: resolveDynamicWallpaper(currentWallpaper())
         val mode = aerialShuffleMode()
@@ -2478,9 +2569,17 @@ class MainActivity : Activity() {
             return
         }
 
+        val available = if (auto && mode == "adaptive") {
+            val wantNight = isNightTimeNow()
+            allAvailable.filter { choice -> AERIAL_BY_CHOICE[choice]?.let { isNightAerial(it) == wantNight } == true }
+                .ifEmpty { allAvailable }
+        } else {
+            allAvailable
+        }
+
         val next = when {
             available.size == 1 -> available[0]
-            auto && mode == "shuffle" -> {
+            auto && (mode == "shuffle" || mode == "adaptive") -> {
                 aerialShuffleBag.removeAll { it !in available || it == cur }
                 if (aerialShuffleBag.isEmpty()) {
                     aerialShuffleBag.addAll(available.filter { it != cur }.shuffled())
@@ -2955,6 +3054,8 @@ class MainActivity : Activity() {
     }
 
     private fun updateNowPlayingPill(track: MediaTrackInfo?) {
+
+        updateAerialFullscreenNowPlaying(track)
 
         val pill = findViewById<LinearLayout>(R.id.nowPlayingPill) ?: return
 
@@ -3816,6 +3917,15 @@ class MainActivity : Activity() {
         loadAerialCatalog()
     }
 
+    private val AERIAL_BY_CHOICE: Map<String, Aerial4KItem> by lazy {
+        AERIAL_4K_CATALOG.associateBy { it.choice }
+    }
+
+    private val cachedAerials4KDir: File by lazy {
+        val base = getExternalFilesDir(null) ?: File("/sdcard/Android/data/dev.plume/files")
+        File(base, "aerials_4k").apply { mkdirs() }
+    }
+
     private fun loadAerialCatalog(): List<Aerial4KItem> {
         val list = ArrayList<Aerial4KItem>()
         try {
@@ -3846,15 +3956,86 @@ class MainActivity : Activity() {
         return list
     }
 
-    private fun aerials4KDir(): File {
-        val base = getExternalFilesDir(null) ?: File("/sdcard/Android/data/dev.plume/files")
-        return File(base, "aerials_4k").apply { mkdirs() }
+    private fun aerials4KDir(): File = cachedAerials4KDir
+
+    private fun refreshAerialFileIndex() {
+        val dir = aerials4KDir()
+        val byName = HashMap<String, File>(64)
+        val searchDirs = aerialSearchDirs()
+        // Populate in reverse priority so aerials4KDir() wins over legacy dirs.
+        for (d in searchDirs.asReversed()) {
+            val files = try { d.listFiles() } catch (_: Exception) { null } ?: continue
+            for (f in files) {
+                if (f.isFile && !f.name.endsWith(".part") && f.canRead()) {
+                    byName[f.name] = f
+                }
+            }
+        }
+
+        val deletedSet = prefs.getStringSet("deleted_aerials", emptySet()).orEmpty()
+        val newFiles = HashMap<String, File>()
+        val newSizes = HashMap<String, Long>()
+        for (item in AERIAL_4K_CATALOG) {
+            if (item.choice in deletedSet) continue
+            val direct4k = byName[item.fileName4K]
+            if (direct4k != null && direct4k.length() > 30_000_000L) {
+                newFiles[item.choice] = direct4k
+                newSizes[item.choice] = direct4k.length()
+                continue
+            }
+            for (alias in aerialFileAliases(item.choice)) {
+                val found = byName[alias]
+                if (found != null) {
+                    newFiles[item.choice] = found
+                    newSizes[item.choice] = found.length()
+                    break
+                }
+            }
+        }
+        aerialFileCache.clear()
+        aerialFileCache.putAll(newFiles)
+        aerialFileSizeCache.clear()
+        aerialFileSizeCache.putAll(newSizes)
+        cachedAerialStorageBytes = (try {
+            dir.listFiles { f -> f.isFile && (f.name.endsWith(".mov") || f.name.endsWith(".part")) }
+        } catch (_: Exception) { null } ?: emptyArray()).sumOf { it.length() }
+        cachedFreeStorageBytes = availableStorageBytes(dir)
+        aerialCacheReady = true
+    }
+
+    private fun decodeAerialAssetThumb(choice: String): Bitmap? {
+        val item = AERIAL_BY_CHOICE[choice] ?: return null
+        val thumbName = item.fileName4K.removeSuffix(".mov") + ".jpg"
+        return try {
+            assets.open("aerial_thumbs/$thumbName").use { st ->
+                BitmapFactory.decodeStream(st)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun isAerial4KReady(choice: String): Boolean {
-        val item = AERIAL_4K_CATALOG.firstOrNull { it.choice == choice } ?: return false
+        val item = AERIAL_BY_CHOICE[choice] ?: return false
+        if (choice in prefs.getStringSet("deleted_aerials", emptySet()).orEmpty()) return false
+        if (aerialCacheReady) {
+            val f = aerialFileCache[choice] ?: return false
+            val sz = aerialFileSizeCache[choice] ?: 0L
+            return f.name == item.fileName4K && sz > 30_000_000L
+        }
         val f = File(aerials4KDir(), item.fileName4K)
         return f.exists() && f.length() > 30_000_000L
+    }
+
+    private fun getCachedFreeStorageBytes(): Long {
+        val cached = cachedFreeStorageBytes
+        if (cached >= 0L) return cached
+        return availableStorageBytes(aerials4KDir()).also { cachedFreeStorageBytes = it }
+    }
+
+    private fun aerialFileSize(choice: String): Long {
+        if (aerialCacheReady) return aerialFileSizeCache[choice] ?: 0L
+        return (resolveAerialVideoFile(choice) ?: AERIAL_BY_CHOICE[choice]?.let { File(aerials4KDir(), it.fileName4K) })?.length() ?: 0L
     }
 
     private fun availableStorageBytes(dir: File): Long = try {
@@ -3874,6 +4055,7 @@ class MainActivity : Activity() {
     }
 
     private fun getDownloadedAerialsBytes(): Long {
+        if (aerialCacheReady) return cachedAerialStorageBytes
         val dir = aerials4KDir()
         return (dir.listFiles { f -> f.isFile && (f.name.endsWith(".mov") || f.name.endsWith(".part")) } ?: emptyArray())
             .sumOf { it.length() }
@@ -3962,6 +4144,10 @@ class MainActivity : Activity() {
                 if (f.exists()) f.delete()
             } catch (_: Exception) {}
         }
+
+        aerialFileCache.remove(item.choice)
+        aerialFileSizeCache.remove(item.choice)
+        io.execute { refreshAerialFileIndex() }
 
         val gone = !isAerial4KReady(item.choice) && resolveAerialVideoFile(item.choice) == null
         if (wasActive) {
@@ -4092,6 +4278,11 @@ class MainActivity : Activity() {
                 if (item.choice !in cancelledDownloads4K && partFile.exists() && partFile.length() > 30_000_000L) {
                     if (finalFile.exists()) finalFile.delete()
                     ok = partFile.renameTo(finalFile)
+                    if (ok) {
+                        aerialFileCache[item.choice] = finalFile
+                        aerialFileSizeCache[item.choice] = finalFile.length()
+                        io.execute { refreshAerialFileIndex() }
+                    }
                     // Remove legacy 45-second 1080p clip so only full-length 4K UHD remains
                     val oldShortName = item.choice.removePrefix("video:")
                     getExternalFilesDir(null)?.let { File(it, "aerials/$oldShortName").delete() }
@@ -4171,7 +4362,10 @@ class MainActivity : Activity() {
     private fun resolveAerialVideoFile(raw: String): File? {
         val normalized = if (raw.startsWith("video:")) raw else "video:$raw"
         if (normalized in prefs.getStringSet("deleted_aerials", emptySet()).orEmpty()) return null
-        AERIAL_4K_CATALOG.firstOrNull { it.choice == normalized }?.let { item ->
+        if (aerialCacheReady) {
+            return aerialFileCache[normalized]
+        }
+        AERIAL_BY_CHOICE[normalized]?.let { item ->
             val f4k = File(aerials4KDir(), item.fileName4K)
             if (f4k.exists() && f4k.length() > 30_000_000L && f4k.canRead()) {
                 return f4k
@@ -4568,6 +4762,7 @@ class MainActivity : Activity() {
         val choice = resolveDynamicWallpaper(rawChoice)
 
         if (choice.startsWith("video:")) {
+            decodeAerialAssetThumb(choice)?.let { return it }
             val vf = resolveAerialVideoFile(choice)
             if (vf != null) {
                 val frame = extractVideoFrame(vf)
@@ -4717,23 +4912,24 @@ class MainActivity : Activity() {
         val idleMins = prefs.getInt("aerial_idle_mins", 2)
         val idleSteps = listOf(1, 2, 5, 0)
         val idleLabel = when (idleMins) {
-            1 -> "Nach 1 Min."
-            2 -> "Nach 2 Min."
-            5 -> "Nach 5 Min."
-            else -> "Nur Zurück-Taste"
+            1 -> getString(R.string.wp_idle_1m)
+            2 -> getString(R.string.wp_idle_2m)
+            5 -> getString(R.string.wp_idle_5m)
+            else -> getString(R.string.wp_idle_back_only)
         }
 
         val dimPct = prefs.getInt("wp_dim_level", 0)
         val dimSteps = listOf(0, 12, 24)
         val dimLabel = when {
-            dimPct <= 4 -> "Original"
-            dimPct <= 18 -> "Sanft"
-            else -> "Kino"
+            dimPct <= 4 -> getString(R.string.wp_contrast_original)
+            dimPct <= 18 -> getString(R.string.wp_contrast_soft)
+            else -> getString(R.string.wp_contrast_cinema)
         }
 
         val shuffleMode = aerialShuffleMode()
-        val shuffleSteps = listOf("shuffle", "order", "off")
+        val shuffleSteps = listOf("adaptive", "shuffle", "order", "off")
         val shuffleLabel = when (shuffleMode) {
+            "adaptive" -> getString(R.string.wp_shuffle_adaptive)
             "order" -> getString(R.string.wp_shuffle_order)
             "off" -> getString(R.string.wp_shuffle_off)
             else -> getString(R.string.wp_shuffle_random)
@@ -4777,12 +4973,12 @@ class MainActivity : Activity() {
         val stylesList = ArrayList<RowStyle?>()
 
         // 0: Fullscreen Aerial Idle Timer
-        rows += page("Vollbild-Modus", idleLabel) { stepIdleMins(1) }
+        rows += page(getString(R.string.wp_fullscreen_mode), idleLabel) { stepIdleMins(1) }
         stepsList += stepIdleMins
         stylesList += RowStyle(icon = R.drawable.ic_screensaver, area = AREA_ALL)
 
         // 1: Dimming
-        rows += page("Kontrast", dimLabel) { stepDim(1) }
+        rows += page(getString(R.string.wp_contrast), dimLabel) { stepDim(1) }
         stepsList += stepDim
         stylesList += RowStyle(icon = R.drawable.ic_moon, area = AREA_ALL)
 
@@ -4798,8 +4994,8 @@ class MainActivity : Activity() {
 
         // Apple TV 4K Mediathek
         val readyCount = AERIAL_4K_CATALOG.count { hasLocalAerial(it.choice) }
-        val mediathekSub = if (readyCount > 0) "$readyCount von ${AERIAL_4K_CATALOG.size} bereit" else "114 Videos nach Kategorien"
-        rows += page("Apple TV Mediathek", "Öffnen ›") {
+        val mediathekSub = if (readyCount > 0) "$readyCount / ${AERIAL_4K_CATALOG.size}" else "114 4K Aerials"
+        rows += page(getString(R.string.wp_mediathek), "›") {
             openAerialLibrary(fromSettings)
         }
         stepsList += null
@@ -4809,19 +5005,20 @@ class MainActivity : Activity() {
             area = AREA_ALL
         )
 
-        val usedBytes = getDownloadedAerialsBytes() + listCustomWallpaperFiles().sumOf { it.length() }
-        val totalSavedCount = readyCount + listCustomWallpaperFiles().size
+        val customFiles = listCustomWallpaperFiles()
+        val usedBytes = getDownloadedAerialsBytes() + customFiles.sumOf { it.length() }
+        val totalSavedCount = readyCount + customFiles.size
         val storageRowIdx = rows.size
         rows += page(
-            "Speicher & Downloads",
-            if (totalSavedCount > 0) "${formatStorageSize(usedBytes)} ›" else "${formatStorageSize(availableStorageBytes(aerials4KDir()))} frei ›"
+            getString(R.string.wp_storage_downloads),
+            if (totalSavedCount > 0) "${formatStorageSize(usedBytes)} ›" else "${getString(R.string.cc_free_fmt, formatStorageSize(getCachedFreeStorageBytes()))} ›"
         ) {
             openStorageAndWallpapersManager(fromSettings) { openWallpaperStudio(fromSettings, storageRowIdx) }
         }
         stepsList += null
         stylesList += RowStyle(
             icon = R.drawable.ic_memory,
-            sub = if (totalSavedCount > 0) "$totalSavedCount heruntergeladene Hintergründe verwalten oder löschen" else "Gerätespeicher & heruntergeladene Hintergründe",
+            sub = if (totalSavedCount > 0) getString(R.string.wp_storage_manage_sub, totalSavedCount) else getString(R.string.wp_storage_empty_sub),
             area = AREA_ALL
         )
 
@@ -4836,11 +5033,11 @@ class MainActivity : Activity() {
             val loading4K = item.choice in activeDownloads4K
             val pct = downloadProgress4K[item.choice] ?: 0
             val subText = when {
-                isPicked -> "Aktiv · 4K UHD (Verwalten/Löschen)"
-                ready4K -> "✓ Bereit · 4K UHD (Verwalten/Löschen)"
-                loading4K -> "4K lädt… ${pct}%"
-                hasLocal -> "✓ Lokal vorhanden (Verwalten/Löschen)"
-                else -> "4K UHD laden (${item.location})"
+                isPicked -> getString(R.string.wp_status_active_4k)
+                ready4K -> getString(R.string.wp_status_ready_4k)
+                loading4K -> getString(R.string.wp_status_loading_4k, pct)
+                hasLocal -> getString(R.string.wp_status_local)
+                else -> getString(R.string.wp_status_download, item.location)
             }
             rows += page(dispTitle, subText) {
                 if (hasLocal) {
@@ -4858,13 +5055,13 @@ class MainActivity : Activity() {
         }
 
         // Custom uploaded wallpapers
-        listCustomWallpaperFiles().forEach { file ->
+        customFiles.forEach { file ->
             val myIdx = rows.size
             val choice = "file:${file.name}"
             val isPicked = current == choice
             val dispTitle = if (isPicked) "\u2713  ${file.nameWithoutExtension}" else file.nameWithoutExtension
             val fSize = formatStorageSize(file.length())
-            rows += page(dispTitle, if (isPicked) "Aktiv · $fSize" else "$fSize · Verwalten") {
+            rows += page(dispTitle, if (isPicked) getString(R.string.wp_custom_active, fSize) else getString(R.string.wp_custom_manage, fSize)) {
                 promptCustomWallpaperAction(file) { openWallpaperStudio(fromSettings, myIdx) }
             }
             stepsList += null
@@ -4910,12 +5107,12 @@ class MainActivity : Activity() {
         stylesList += RowStyle(icon = R.drawable.ic_wallpaper, area = AREA_ALL)
 
         showPage(
-            "Hintergründe",
+            getString(R.string.cc_wallpapers),
             rows,
             focus = focusIdx.coerceIn(0, rows.size - 1),
             steps = stepsList,
             styles = stylesList,
-            crumb = if (fromSettings) getString(R.string.section_appearance) else "Kontrollzentrum"
+            crumb = if (fromSettings) getString(R.string.section_appearance) else getString(R.string.cc_control_center)
         ) {
             if (fromSettings) {
                 renderSettings(R.string.dark_wallpaper)
@@ -4926,11 +5123,10 @@ class MainActivity : Activity() {
     }
 
     private fun promptAerialItemAction(item: Aerial4KItem, onReturn: () -> Unit) {
-        val file = resolveAerialVideoFile(item.choice) ?: File(aerials4KDir(), item.fileName4K)
-        val sizeText = formatStorageSize(file.length())
+        val sizeText = formatStorageSize(aerialFileSize(item.choice))
         val isPicked = currentWallpaper(true) == item.choice
         val rows = listOf(
-            page(if (isPicked) "\u2713  Als Hintergrund aktiv" else "Als Hintergrund verwenden", "4K UHD") {
+            page(if (isPicked) getString(R.string.wp_active_wallpaper) else getString(R.string.wp_use_wallpaper), "4K UHD") {
                 fullscreenAerialChoice = null
                 prefs.edit().putString("theme", "dark").putString("wp_dark", item.choice).apply()
                 setWallpaper(true, item.choice)
@@ -4938,20 +5134,20 @@ class MainActivity : Activity() {
                 updateNowPlayingPill(MediaBridge.currentTrack)
                 updateWallpaperDimOverlay()
                 ensureVideoWallpaperPlaying()
-                toast("${item.title} gewählt")
+                toast("${item.title} ✓")
                 onReturn()
             },
-            page("Hintergrund vom Gerät löschen", "$sizeText freigeben") {
+            page(getString(R.string.wp_delete_aerial), sizeText) {
                 val ok = deleteAerial4K(item)
                 if (ok) {
-                    toast("${item.title} gelöscht ($sizeText freigegeben)")
+                    toast("${item.title} – $sizeText ✓")
                 } else {
                     toast(getString(R.string.wp_delete_failed), long = true)
                 }
                 onReturn()
             }
         )
-        showPage(item.title, rows, crumb = "Hintergründe", back = onReturn)
+        showPage(item.title, rows, crumb = getString(R.string.cc_wallpapers), back = onReturn)
     }
 
     private fun promptCustomWallpaperAction(file: File, onReturn: () -> Unit) {
@@ -4959,7 +5155,7 @@ class MainActivity : Activity() {
         val sizeText = formatStorageSize(file.length())
         val isPicked = currentWallpaper(true) == choice
         val rows = listOf(
-            page(if (isPicked) "\u2713  Als Hintergrund aktiv" else "Als Hintergrund verwenden", "Eigenes Bild") {
+            page(if (isPicked) getString(R.string.wp_active_wallpaper) else getString(R.string.wp_use_wallpaper), getString(R.string.wp_custom_image)) {
                 prefs.edit().putString("theme", "dark").putString("wp_dark", choice).apply()
                 setWallpaper(true, choice)
                 applyClockPreset(choice)
@@ -4967,7 +5163,7 @@ class MainActivity : Activity() {
                 updateWallpaperDimOverlay()
                 onReturn()
             },
-            page("Bild vom Gerät löschen", "$sizeText freigeben") {
+            page(getString(R.string.wp_custom_delete), getString(R.string.wp_free_up, sizeText)) {
                 val wasActive = currentWallpaper(true) == choice || currentWallpaper(false) == choice
                 try { if (file.exists()) file.delete() } catch (_: Exception) {}
                 prefs.edit().apply {
@@ -4980,72 +5176,71 @@ class MainActivity : Activity() {
                     updateNowPlayingPill(MediaBridge.currentTrack)
                     updateWallpaperDimOverlay()
                 }
-                toast("${file.nameWithoutExtension} gelöscht ($sizeText freigegeben)")
+                toast("${file.nameWithoutExtension} – $sizeText ✓")
                 onReturn()
             }
         )
-        showPage(file.nameWithoutExtension, rows, crumb = "Hintergründe", back = onReturn)
+        showPage(file.nameWithoutExtension, rows, crumb = getString(R.string.cc_wallpapers), back = onReturn)
     }
 
     private fun openStorageAndWallpapersManager(fromSettings: Boolean = false, focusIdx: Int = 0, onBack: (() -> Unit)? = null) {
         if (settingsScrim.visibility != View.VISIBLE) showPanel()
 
-        val dir = aerials4KDir()
-        val freeBytes = availableStorageBytes(dir)
+        val freeBytes = getCachedFreeStorageBytes()
         val readyAerials = AERIAL_4K_CATALOG.filter { hasLocalAerial(it.choice) }
         val customFiles = listCustomWallpaperFiles()
-        val usedBytes = readyAerials.sumOf { (resolveAerialVideoFile(it.choice) ?: File(dir, it.fileName4K)).length() } + customFiles.sumOf { it.length() }
+        val usedBytes = readyAerials.sumOf { aerialFileSize(it.choice) } + customFiles.sumOf { it.length() }
 
         val rows = ArrayList<Triple<String, String, () -> Unit>>()
         val stepsList = ArrayList<((Int) -> Unit)?>()
         val stylesList = ArrayList<RowStyle?>()
 
-        rows += page("Freier Speicherplatz", "${formatStorageSize(freeBytes)} frei") {
+        rows += page(getString(R.string.wp_free_space), getString(R.string.cc_free_fmt, formatStorageSize(freeBytes))) {
             try {
                 startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) {
                 try {
                     startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (_: Exception) {
-                    toast("Frei: ${formatStorageSize(freeBytes)}")
+                    toast(getString(R.string.cc_free_fmt, formatStorageSize(freeBytes)))
                 }
             }
         }
         stepsList += null
         stylesList += RowStyle(
             icon = R.drawable.ic_memory,
-            sub = "Belegt durch Hintergründe: ${formatStorageSize(usedBytes)}",
+            sub = "${getString(R.string.cc_wallpapers)}: ${formatStorageSize(usedBytes)}",
             area = AREA_ALL
         )
 
         val currentDark = currentWallpaper(true)
         val inactiveAerials = readyAerials.filter { it.choice != currentDark }
         if (inactiveAerials.isNotEmpty()) {
-            rows += page("Alle inaktiven 4K-Videos löschen", "${inactiveAerials.size} Videos") {
+            rows += page(getString(R.string.wp_delete_inactive), "${inactiveAerials.size} Videos") {
                 inactiveAerials.forEach { deleteAerial4K(it) }
-                toast("${inactiveAerials.size} Hintergründe gelöscht")
+                toast("${inactiveAerials.size} Videos ✓")
                 openStorageAndWallpapersManager(fromSettings, 0, onBack)
             }
             stepsList += null
             stylesList += RowStyle(
                 icon = R.drawable.ic_screensaver,
-                sub = "Gibt sofort Speicherplatz frei (aktiver Hintergrund bleibt)",
+                sub = getString(R.string.wp_free_space),
                 area = AREA_ALL
             )
         }
 
         readyAerials.forEach { item ->
             val myIdx = rows.size
-            val fSize = formatStorageSize((resolveAerialVideoFile(item.choice) ?: File(dir, item.fileName4K)).length())
+            val fSize = formatStorageSize(aerialFileSize(item.choice))
             val isPicked = currentDark == item.choice
             val dispTitle = if (isPicked) "\u2713  ${item.title}" else item.title
-            rows += page(dispTitle, "$fSize · Löschen") {
+            rows += page(dispTitle, "$fSize · ${getString(R.string.delete)}") {
                 promptAerialItemAction(item) { openStorageAndWallpapersManager(fromSettings, myIdx, onBack) }
             }
             stepsList += null
             stylesList += RowStyle(
                 thumb = item.choice to true,
-                sub = if (isPicked) "Aktiv · Tippen zum Verwalten/Löschen" else "4K Video · Tippen zum Verwalten/Löschen",
+                sub = if (isPicked) getString(R.string.wp_status_active_4k) else getString(R.string.wp_status_ready_4k),
                 area = AREA_ALL
             )
         }
@@ -5056,36 +5251,36 @@ class MainActivity : Activity() {
             val fSize = formatStorageSize(file.length())
             val isPicked = currentDark == choice || currentWallpaper(false) == choice
             val dispTitle = if (isPicked) "\u2713  ${file.nameWithoutExtension}" else file.nameWithoutExtension
-            rows += page(dispTitle, "$fSize · Löschen") {
+            rows += page(dispTitle, "$fSize · ${getString(R.string.delete)}") {
                 promptCustomWallpaperAction(file) { openStorageAndWallpapersManager(fromSettings, myIdx, onBack) }
             }
             stepsList += null
             stylesList += RowStyle(
                 thumb = choice to true,
-                sub = "Eigenes Bild · Tippen zum Verwalten/Löschen",
+                sub = getString(R.string.wp_custom_image),
                 area = AREA_ALL
             )
         }
 
         if (readyAerials.isEmpty() && customFiles.isEmpty()) {
-            rows += page("Keine heruntergeladenen Hintergründe", "Mediathek öffnen ›") {
+            rows += page(getString(R.string.wp_no_downloads), "${getString(R.string.wp_mediathek)} ›") {
                 openAerialLibrary(fromSettings)
             }
             stepsList += null
             stylesList += RowStyle(
                 icon = R.drawable.ic_wallpaper,
-                sub = "Alle 4K-Speicherplätze sind frei",
+                sub = getString(R.string.cc_free_fmt, formatStorageSize(freeBytes)),
                 area = AREA_ALL
             )
         }
 
         showPage(
-            "Speicher",
+            getString(R.string.cc_storage),
             rows,
             focus = focusIdx.coerceIn(0, rows.size - 1),
             steps = stepsList,
             styles = stylesList,
-            crumb = if (fromSettings) "Hintergründe" else "Kontrollzentrum"
+            crumb = if (fromSettings) getString(R.string.cc_wallpapers) else getString(R.string.cc_control_center)
         ) {
             if (onBack != null) onBack() else closeLauncherSettings()
         }
@@ -5099,10 +5294,10 @@ class MainActivity : Activity() {
         val stylesList = ArrayList<RowStyle?>()
 
         val categories = listOf(
-            Triple("cities", "Städte & Metropolen", "New York, San Francisco, London, Dubai…"),
-            Triple("landscapes", "Landschaften & Natur", "Hawaii, Yosemite, Grand Canyon, Island…"),
-            Triple("space", "Weltall & ISS-Orbit", "Erde bei Nacht, Polarlichter, Karibik…"),
-            Triple("underwater", "Unterwasserwelt", "Korallenriffe, Delfine, Wale, Seehunde…")
+            Triple("cities", getString(R.string.wp_cat_cities), "New York, San Francisco, London, Dubai…"),
+            Triple("landscapes", getString(R.string.wp_cat_landscapes), "Hawaii, Yosemite, Grand Canyon, Iceland…"),
+            Triple("space", getString(R.string.wp_cat_space), "Earth at Night, Aurora, Caribbean…"),
+            Triple("underwater", getString(R.string.wp_cat_underwater), "Coral Reefs, Dolphins, Whales, Seals…")
         )
 
         categories.forEach { (catCode, catTitle, catSub) ->
@@ -5122,23 +5317,23 @@ class MainActivity : Activity() {
 
         // All 114 Alphabetical entry
         val readyTotal = AERIAL_4K_CATALOG.count { isAerial4KReady(it.choice) }
-        rows += page("Alle Videos (A–Z)", "$readyTotal/${AERIAL_4K_CATALOG.size} ›") {
-            openAerialCategory(fromSettings, "all", "Alle Apple TV 4K Aerials")
+        rows += page(getString(R.string.wp_cat_all), "$readyTotal/${AERIAL_4K_CATALOG.size} ›") {
+            openAerialCategory(fromSettings, "all", getString(R.string.wp_mediathek))
         }
         stepsList += null
         stylesList += RowStyle(
             icon = R.drawable.ic_screensaver,
-            sub = "Vollständiger Katalog (114 Videos)",
+            sub = getString(R.string.wp_cat_all_sub, AERIAL_4K_CATALOG.size),
             area = AREA_ALL
         )
 
         showPage(
-            "Apple TV Mediathek",
+            getString(R.string.wp_mediathek),
             rows,
             focus = focusIdx.coerceIn(0, rows.size - 1),
             steps = stepsList,
             styles = stylesList,
-            crumb = "Hintergründe"
+            crumb = getString(R.string.cc_wallpapers)
         ) {
             openWallpaperStudio(fromSettings, 4)
         }
@@ -5169,18 +5364,18 @@ class MainActivity : Activity() {
 
             val dispTitle = if (isPicked) "\u2713  ${item.title}" else item.title
             val rightVal = when {
-                isPicked -> "Aktiv · 4K"
-                ready4K -> "Bereit · 4K"
+                isPicked -> getString(R.string.wp_right_active_4k)
+                ready4K -> getString(R.string.wp_right_ready_4k)
                 loading4K -> "${pct}%"
-                hasLocal -> "Bereit"
-                else -> "Laden"
+                hasLocal -> getString(R.string.wp_right_ready)
+                else -> getString(R.string.wp_right_download)
             }
 
             rows += page(dispTitle, rightVal) {
                 if (hasLocal) {
                     promptAerialItemAction(item) { openAerialCategory(fromSettings, catCode, catTitle, myIdx) }
                 } else if (loading4K) {
-                    toast("${item.title} wird bereits geladen (${pct}%)…")
+                    toast("${item.title} (${pct}%)…")
                 } else {
                     downloadAerial4K(item, userTriggered = true)
                     openAerialCategory(fromSettings, catCode, catTitle, myIdx)
@@ -5200,7 +5395,7 @@ class MainActivity : Activity() {
             focus = focusIdx.coerceIn(0, rows.size - 1),
             steps = stepsList,
             styles = stylesList,
-            crumb = "Mediathek"
+            crumb = getString(R.string.wp_mediathek)
         ) {
             openAerialLibrary(fromSettings)
         }
@@ -5776,7 +5971,7 @@ class MainActivity : Activity() {
 
         val dockModeNames = mapOf("replace" to getString(R.string.dock_replace), "above" to getString(R.string.dock_above), "off" to getString(R.string.dock_off))
 
-        val fontNames = mapOf("auto" to "Automatisch (Je Motiv)", "bold" to getString(R.string.font_bold), "rounded" to getString(R.string.font_rounded), "serif" to getString(R.string.font_serif), "condensed" to getString(R.string.font_condensed))
+        val fontNames = mapOf("auto" to getString(R.string.font_auto), "bold" to getString(R.string.font_bold), "rounded" to getString(R.string.font_rounded), "serif" to getString(R.string.font_serif), "condensed" to getString(R.string.font_condensed))
 
         val hidden = prefs.getStringSet("hidden_watch", emptySet())!!.size
 
@@ -6243,7 +6438,7 @@ class MainActivity : Activity() {
 
             val shown = keys.map { k ->
                 rows[k]!!.let {
-                    if (k == R.string.dark_wallpaper) page("Hintergrund", wallpaperName(currentWallpaper(true)), it.third)
+                    if (k == R.string.dark_wallpaper) page(getString(R.string.cc_wallpapers), wallpaperName(currentWallpaper(true)), it.third)
                     else it
                 }
             }
@@ -6397,7 +6592,7 @@ class MainActivity : Activity() {
 
         // Focus wraps: Up from the first row goes to the last, Down from the last to the first.
 
-        (settingsList.parent as View).scrollTo(0, 0)
+        if (dir != 0) (settingsList.parent as View).scrollTo(0, 0)
 
         if (rows.isEmpty()) return // a page that's all [top], like the PIN boxes, focuses itself
 
@@ -6990,49 +7185,45 @@ class MainActivity : Activity() {
 
         clipToOutline = true
 
-        if (!choice.startsWith("plain:")) {
+        if (choice.startsWith("plain:")) return@apply
 
-            // A picture icon while it loads, and if it can't (Bing not downloaded yet, file gone).
-
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-
-            setImageResource(R.drawable.ic_wallpaper)
-
-            setColorFilter(fg and 0xFFFFFF or 0x66000000)
-
+        val resolved = resolveDynamicWallpaper(choice)
+        val cacheKey = if (choice.startsWith("folder:")) "$choice:$forDark:${prefs.getLong(photoKey(forDark), -1)}" else resolved
+        val cached = thumbCache.get(cacheKey)
+        if (cached != null && !cached.isRecycled) {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setPadding(0, 0, 0, 0)
+            clearColorFilter()
+            setImageBitmap(cached)
+            return@apply
         }
 
-        if (!choice.startsWith("plain:")) io.execute {
+        // A picture icon while it loads, and if it can't (Bing not downloaded yet, file gone).
+
+        scaleType = ImageView.ScaleType.CENTER_INSIDE
+
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+
+        setImageResource(R.drawable.ic_wallpaper)
+
+        setColorFilter(fg and 0xFFFFFF or 0x66000000)
+
+        tag = cacheKey
+
+        posterIo.execute {
 
             val bmp = try {
 
                 val small = BitmapFactory.Options().apply { inSampleSize = 16 } // 1920 px wide comes out 120: plenty for 64 dp
 
-                val resolved = resolveDynamicWallpaper(choice)
-
                 when {
                     resolved.startsWith("video:") -> {
-                        val localFrame = resolveAerialVideoFile(resolved)?.let { vf ->
+                        decodeAerialAssetThumb(resolved) ?: resolveAerialVideoFile(resolved)?.let { vf ->
                             extractVideoFrame(vf)?.let { full ->
-                                Bitmap.createScaledBitmap(full, dp(64) * 2, dp(36) * 2, true)
+                                val scaled = Bitmap.createScaledBitmap(full, dp(64) * 2, dp(36) * 2, true)
+                                if (scaled !== full) full.recycle()
+                                scaled
                             }
-                        }
-                        if (localFrame != null) {
-                            localFrame
-                        } else {
-                            val item = AERIAL_4K_CATALOG.firstOrNull { it.choice == resolved }
-                            val thumbName = item?.fileName4K?.removeSuffix(".mov")?.let { "$it.jpg" }
-                            var assetBmp: Bitmap? = null
-                            if (thumbName != null) {
-                                try {
-                                    assets.open("aerial_thumbs/$thumbName").use { st ->
-                                        assetBmp = BitmapFactory.decodeStream(st)
-                                    }
-                                } catch (_: Exception) {}
-                            }
-                            assetBmp
                         }
                     }
 
@@ -7062,16 +7253,16 @@ class MainActivity : Activity() {
 
             }
 
-            if (bmp != null) ui.post {
-
-                scaleType = ImageView.ScaleType.CENTER_CROP
-
-                setPadding(0, 0, 0, 0)
-
-                clearColorFilter()
-
-                setImageBitmap(bmp)
-
+            if (bmp != null) {
+                thumbCache.put(cacheKey, bmp)
+                ui.post {
+                    if (tag == cacheKey && !bmp.isRecycled) {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setPadding(0, 0, 0, 0)
+                        clearColorFilter()
+                        setImageBitmap(bmp)
+                    }
+                }
             }
 
         }
@@ -7080,7 +7271,9 @@ class MainActivity : Activity() {
 
     private fun showHelp(text: String?) = findViewById<TextView>(R.id.settingsHelp).apply {
 
-        this.text = text // the line keeps its 3 lines when empty, so the list above doesn't jump as focus moves
+        this.text = text
+
+        visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
 
     }
 
@@ -7278,16 +7471,23 @@ class MainActivity : Activity() {
 
             .map { a ->
 
+                val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
+                    .setComponent(ComponentName(a.packageName, a.name))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+
+                if (LOGOS[a.packageName] == null && bannerChecked.add(a.packageName)) {
+                    try {
+                        pm.getActivityBanner(launchIntent)?.let { bannerCache[a.packageName] = it }
+                    } catch (_: Exception) {}
+                }
+
                 App(
 
                     a.packageName,
 
                     a.loadLabel(pm).toString(),
 
-                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
-
-                        .setComponent(ComponentName(a.packageName, a.name))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED),
+                    launchIntent,
 
                     a.loadIcon(pm),
 
@@ -8216,6 +8416,16 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
 
         if (isAerialFullscreen) {
+            when (e.keyCode) {
+                KeyEvent.KEYCODE_VOLUME_UP,
+                KeyEvent.KEYCODE_VOLUME_DOWN,
+                KeyEvent.KEYCODE_VOLUME_MUTE,
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_PLAY,
+                KeyEvent.KEYCODE_MEDIA_PAUSE,
+                KeyEvent.KEYCODE_MEDIA_NEXT,
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> return super.dispatchKeyEvent(e)
+            }
             if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
                 when (e.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> stepAerialVideo(-1, showCaption = true)
@@ -9145,17 +9355,17 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
     // ---------- all apps with tvOS category filtering ----------
 
-    enum class AppCategory(val title: String) {
+    enum class AppCategory(val titleRes: Int) {
 
-        ALL("Alle"),
+        ALL(R.string.cat_all),
 
-        STREAMING("Streaming"),
+        STREAMING(R.string.cat_streaming),
 
-        MUSIC("Musik"),
+        MUSIC(R.string.cat_music),
 
-        GAMES("Spiele"),
+        GAMES(R.string.cat_games),
 
-        TOOLS("Tools")
+        TOOLS(R.string.cat_tools)
 
     }
 
@@ -9346,7 +9556,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
                 tag = cat
 
-                text = "${cat.title} ($count)"
+                text = "${getString(cat.titleRes)} ($count)"
 
                 textSize = 12f
 
@@ -9471,7 +9681,9 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
         val logo = LOGOS[a.pkg]
         val banner = if (logo == null && !a.pkg.startsWith(HDMI)) {
-            try { packageManager.getActivityBanner(a.launch) } catch (_: Exception) { null }
+            bannerCache[a.pkg] ?: if (bannerChecked.add(a.pkg)) {
+                try { packageManager.getActivityBanner(a.launch)?.also { bannerCache[a.pkg] = it } } catch (_: Exception) { null }
+            } else null
         } else null
 
         val hasMultiColor = a.pkg in listOf(
@@ -9643,7 +9855,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
         }
 
-        findViewById<TextView>(R.id.allAppsTitle)?.text = "${category.title} · ${filtered.size}"
+        findViewById<TextView>(R.id.allAppsTitle)?.text = "${getString(category.titleRes)} · ${filtered.size}"
 
     }
 
@@ -9818,9 +10030,11 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
             sleepTimerTargetMs = 0L
 
+            ui.removeCallbacks(sleepTimerTick)
+
             findViewById<TextView>(R.id.sleepTimerBadge)?.visibility = View.GONE
 
-            toast("Sleep Timer: Aus")
+            toast(getString(R.string.sleep_timer_off))
 
         } else {
 
@@ -9828,7 +10042,11 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
             updateSleepTimerBadge()
 
-            toast("Sleep Timer: $minutes Min")
+            ui.removeCallbacks(sleepTimerTick)
+
+            ui.postDelayed(sleepTimerTick, 15_000L)
+
+            toast(getString(R.string.sleep_timer_set, minutes))
 
         }
 
@@ -9856,7 +10074,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
             sleepTimerMinutes = 0
 
-            toast("Gute Nacht! Standby wird aktiviert...")
+            toast(getString(R.string.sleep_timer_goodnight))
 
             sleepTv()
 
@@ -9864,7 +10082,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
             val minLeft = ((remainingMs + 59_999L) / 60_000L).toInt()
 
-            badge.text = "\u23F1\uFE0F ${minLeft}m"
+            badge.text = getString(R.string.sleep_timer_badge_fmt, minLeft)
 
             badge.visibility = View.VISIBLE
 
@@ -9880,9 +10098,9 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
                 updateSleepTimerBadge()
 
-            }
+                if (sleepTimerTargetMs > 0L) ui.postDelayed(this, 15_000L)
 
-            ui.postDelayed(this, 15_000L)
+            }
 
         }
 
@@ -10167,7 +10385,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
         val wifiSub = getWifiStatusSubtitle()
         val btSub = getBluetoothStatusSubtitle()
-        val freeBytes = availableStorageBytes(aerials4KDir())
+        val freeBytes = getCachedFreeStorageBytes()
         val storageSub = getString(R.string.cc_free_fmt, formatStorageSize(freeBytes))
         val storageTint = when {
             freeBytes < 350_000_000L -> 0xFFFF453A.toInt()
@@ -10258,6 +10476,10 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
             }
             val bottomActions = listOf<Triple<String, Int, () -> Unit>>(
                 primaryBottomAction,
+                Triple("btn_sleep", R.drawable.ic_moon) {
+                    cycleSleepTimer()
+                    renderControlCenterTiles("btn_sleep")
+                },
                 Triple("btn_apps", R.drawable.ic_apps) {
                     closeControlCenter {
                         openAllApps()
@@ -10268,7 +10490,8 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                 }
             )
             for ((bIdx, actionItem) in bottomActions.withIndex()) {
-                val btn = controlCenterSquareButton(actionItem.second, bIdx, grid, bottomRow, actionItem.third)
+                val accent = if (actionItem.first == "btn_sleep" && sleepTimerMinutes > 0) 0xFFFFD60A.toInt() else null
+                val btn = controlCenterSquareButton(actionItem.second, bIdx, bottomActions.size, grid, bottomRow, accent, actionItem.third)
                 btn.tag = actionItem.first
                 bottomRow.addView(btn)
             }
@@ -10424,8 +10647,10 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
     private fun controlCenterSquareButton(
         iconRes: Int,
         bIdx: Int,
+        totalCount: Int,
         grid: GridLayout,
         bottomRow: LinearLayout,
+        accentTint: Int? = null,
         onClick: () -> Unit
     ): View {
         val btnRadius = dp(18).toFloat()
@@ -10434,12 +10659,19 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
             intArrayOf(0x88383C46.toInt(), 0x96181A20.toInt())
         ).apply {
             cornerRadius = btnRadius
-            setStroke(dp(1), 0x45FFFFFF)
+            setStroke(dp(1), if (accentTint != null) 0x99FFD60A.toInt() else 0x45FFFFFF)
+        }
+
+        val defaultTint = accentTint ?: Color.WHITE
+        val focusedTint = when (accentTint) {
+            0xFFFFD60A.toInt() -> 0xFFB87800.toInt()
+            null -> 0xFF111214.toInt()
+            else -> accentTint
         }
 
         val iconView = ImageView(this).apply {
             setImageResource(iconRes)
-            setColorFilter(Color.WHITE)
+            setColorFilter(defaultTint)
             layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
         }
 
@@ -10457,12 +10689,12 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                     }
                     elevation = dp(16).toFloat()
                     animate().scaleX(1.06f).scaleY(1.06f).setDuration(160).setInterpolator(DECELERATE).start()
-                    iconView.setColorFilter(0xFF111214.toInt())
+                    iconView.setColorFilter(focusedTint)
                 } else {
                     background = normalBg
                     elevation = 0f
                     animate().scaleX(1f).scaleY(1f).setDuration(160).setInterpolator(DECELERATE).start()
-                    iconView.setColorFilter(Color.WHITE)
+                    iconView.setColorFilter(defaultTint)
                 }
             }
             setOnKeyListener { _, keyCode, event ->
@@ -10477,7 +10709,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                         true
                     }
                     KeyEvent.KEYCODE_DPAD_UP -> {
-                        val targetIdx = if (bIdx <= 1) 4 else 5
+                        val targetIdx = if (bIdx < totalCount / 2) 4 else 5
                         grid.getChildAt(targetIdx.coerceAtMost(grid.childCount - 1))?.requestFocus()
                         true
                     }
@@ -10485,7 +10717,8 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
                     else -> false
                 }
             }
-            layoutParams = LinearLayout.LayoutParams(dp(110), dp(58)).apply {
+            val btnW = if (totalCount >= 4) dp(80) else dp(110)
+            layoutParams = LinearLayout.LayoutParams(btnW, dp(58)).apply {
                 setMargins(dp(6), dp(6), dp(6), dp(6))
             }
         }
@@ -10546,7 +10779,7 @@ private fun tile(label: String?, icon: Drawable, mono: Boolean, tag: String, wor
 
         findViewById<TextView>(R.id.weatherModalTemp)?.text = "$temp°"
 
-        findViewById<TextView>(R.id.weatherModalCondition)?.text = weatherWord(code).ifEmpty { "Heiter" }
+        findViewById<TextView>(R.id.weatherModalCondition)?.text = weatherWord(code).ifEmpty { getString(R.string.wx_clear_fallback) }
 
         val badgesRow = findViewById<LinearLayout>(R.id.weatherModalBadges)
 

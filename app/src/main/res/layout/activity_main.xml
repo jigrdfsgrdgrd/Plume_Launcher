@@ -146,7 +146,7 @@
                 android:gravity="center"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="⏱️ 45m"
+                android:text=""
                 android:textColor="#FFD166"
                 android:textSize="11.5sp"
                 android:visibility="gone" />
@@ -646,6 +646,14 @@
                 android:id="@+id/settingsHelp"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:ellipsize="end"
+                android:lineSpacingMultiplier="1.2"
+                android:maxLines="2"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:textColor="#99FFFFFF"
+                android:textSize="11.5sp"
                 android:visibility="gone" />
         </LinearLayout>
     </FrameLayout>
@@ -797,6 +805,63 @@
             android:textSize="12.5sp" />
     </LinearLayout>
 
+    <!-- Fullscreen Screensaver Minimal Now-Playing Pill (bottom-right) -->
+    <LinearLayout
+        android:id="@+id/aerialNowPlayingBox"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="42dp"
+        android:layout_marginBottom="34dp"
+        android:alpha="0"
+        android:background="@drawable/bg_now_playing_pill"
+        android:gravity="center_vertical"
+        android:importantForAccessibility="no"
+        android:maxWidth="320dp"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/aerialNpArt"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:scaleType="centerCrop" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/aerialNpTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxWidth="220dp"
+                android:maxLines="1"
+                android:textColor="#F5FFFFFF"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/aerialNpArtist"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif"
+                android:maxWidth="220dp"
+                android:maxLines="1"
+                android:textColor="#B8FFFFFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Apple Weather Modal Popup -->
     <FrameLayout
         android:id="@+id/weatherModalScrim"
@@ -837,7 +902,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="sans-serif"
                     android:letterSpacing="0.08"
-                    android:text="WETTER"
+                    android:text="@string/weather"
                     android:textAllCaps="true"
                     android:textColor="#8EA4C0"
                     android:textSize="12sp" />
@@ -906,7 +971,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
                 android:gravity="center"
-                android:text="Drücke Zurück zum Schließen"
+                android:text="@string/wx_press_back"
                 android:textColor="#66FFFFFF"
                 android:textSize="11.5sp" />
         </dev.plume.GlassBox>

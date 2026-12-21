@@ -34,6 +34,13 @@ Put changes that are not released under `## Unreleased`. Rename that heading to 
 - **New order in Plume settings.** The sections follow the home screen from top to bottom: **Wallpaper & theme**, **Clock & weather**, **Apps row** and **Shows row**. Then come **Screensaver**, **Remote & Home button**, **Lock layout** and **Updates**. Some settings have shorter names. Your settings do not change. If Home does not open Plume yet, a **Finish setup** card shows at the top.
 - Plume shows in the app list on Xiaomi TVs. It also shows in other launchers that show only phone apps.
 
+## 1.7
+
+- **Major performance overhaul.** Cached 4K Aerial thumbnails, app banners, and disk file indexes off the UI thread so startup, Wallpapers, Library, and All-Apps open instantaneously with zero frame drops.
+- **Day / Night adaptive Aerial shuffle.** Automatically picks sunny daytime 4K Aerials before sunset and calm night/ISS/aurora Aerials after dark using local sunrise/sunset math.
+- **Control Center Sleep Timer & Fullscreen Now Playing.** Added a quick Sleep Timer button right in Control Center, plus a minimal Now-Playing glass pill and media/volume passthrough during the 4K fullscreen screensaver.
+- **Menu polish & complete localization.** Preserves scroll position on toggle redraws, activates bottom help hints in Settings, and eliminates remaining mixed-language labels across all drawers.
+
 ## 1.6
 
 - **Smooth volume for HDMI-ARC receivers.** Restored **Smooth volume** under **Plume settings → Remote & Home button** so holding Volume Up/Down repeats smoothly over HDMI-ARC.

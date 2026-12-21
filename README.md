@@ -17,7 +17,7 @@ Stock Android TV launchers are full of ads, sponsored carousels, and visual clut
 * **Remote Battery Level**: Queries the TV remote's battery percentage directly over Bluetooth LE GATT (`0000180F` Battery Service) so you actually see the battery percentage (e.g. `88%`).
 * **Customizable HDMI / Quick Action Tile**: Configure your preferred HDMI port (with custom label and icon such as PC, AV Receiver, PlayStation, Xbox, Switch, or Apple TV), open the full HDMI Sources drawer, or trigger 4K Aerial screensavers.
 * **Live Storage & Wallpaper Manager**: Shows available internal storage at a glance and opens the storage drawer to manage or delete downloaded 4K Aerial videos and custom wallpapers.
-* **Network & Bluetooth**: Fast access to Wi-Fi and Bluetooth accessories, while the app dock smoothly pushes down so elements never overlap.
+* **Quick Sleep Timer & Actions**: 4-button action bar at the bottom for HDMI Sources, Sleep Timer (15–120 min standby countdown), All Apps, and Settings — while the app dock smoothly pushes down so elements never overlap.
 
 <p align="center">
   <img src="screenshots/control_center.png" alt="Apple TV Floating Control Center" width="95%">
@@ -52,7 +52,9 @@ Stock Android TV launchers are full of ads, sponsored carousels, and visual clut
 </p>
 
 ### tvOS Screensaver & Smooth Glass Menus
-* When idle (or triggered via back button), the launcher smoothly transitions into a fullscreen video screensaver with clean location titles in the bottom-left corner.
+* When idle (or triggered via back button), the launcher smoothly transitions into a fullscreen 4K video screensaver with location titles in the bottom-left and a minimal **Now Playing** glass pill in the bottom-right while music plays (media & volume keys work without leaving the screensaver).
+* **Day / Night Adaptive Shuffle**: Automatically rotates daytime Aerials before sunset and calm night/ISS/aurora Aerials after dark using local sunrise/sunset calculation, or shuffles fairly across all downloaded 4K Aerials without repeats.
+* All thumbnails, app banners, and file indexes are cached off the UI thread so cold starts, drawers, and the 114-video library open instantaneously without frame drops.
 * The floating settings drawer uses translucent smoky glass with rounded 26dp corners and subtle edge rims, keeping video playback visible in the background while gently fading the dock.
 
 <p align="center">
